@@ -298,7 +298,11 @@ function loggedIn(req: Request) {
 }
 
 // Only accept form posts from the admin page itself (opened at localhost through the tunnel).
+// Browsers say where a request comes from in Sec-Fetch-Site. Origin is only a fallback: with
+// the pages' no-referrer policy, browsers send "Origin: null" even for same-origin forms.
 function sameOrigin(req: Request) {
+  const site = req.headers.get('sec-fetch-site');
+  if (site) return site === 'same-origin' || site === 'none';
   const origin = req.headers.get('origin');
   if (!origin || origin === 'null') return !origin;
   try {
