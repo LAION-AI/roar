@@ -1,0 +1,32 @@
+[Unit]
+Description=ROAR news: email sign-up and mailings for LAION ROAR
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=roar-news
+Group=roar-news
+Environment=DATA_DIR=/mnt/md3/laion-roar/newsletter/data
+Environment=PUBLIC_PORT=8796
+Environment=ADMIN_PORT=8797
+ExecStart=/mnt/md3/laion-roar/newsletter/bin/roar-news
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+# Hardening: the service may only write its own data directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/mnt/md3/laion-roar/newsletter/data
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

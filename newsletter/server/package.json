@@ -1,0 +1,20 @@
+{
+  "name": "roar-news",
+  "private": true,
+  "type": "module",
+  "description": "Email sign-up and mailings for LAION ROAR: double opt-in, unsubscribe, sending through LAION's mail server.",
+  "scripts": {
+    "dev": "DATA_DIR=./data bun --watch src/main.ts",
+    "check": "tsc --noEmit -p .",
+    "build": "bun build src/main.ts --compile --target=bun-linux-x64 --outfile dist/roar-news",
+    "deploy": "sh deploy.sh"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.0",
+    "@types/nodemailer": "8.0.2",
+    "typescript": "6.0.3"
+  }
+}

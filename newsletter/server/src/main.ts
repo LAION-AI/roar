@@ -1,0 +1,812 @@
+// ROAR news: email sign-up with double opt-in, unsubscribe, and mailings.
+//
+// Two listeners, both on 127.0.0.1 by default:
+// - public (PUBLIC_PORT, 8796): /subscribe, /confirm, /unsubscribe. Put this behind the web
+//   server (Caddy) at the public address, e.g. https://news.laion.ai.
+// - admin (ADMIN_PORT, 8797): settings, test email, subscribers, mailings. Never make this
+//   public; open it through an SSH tunnel. Login with the token in DATA_DIR/admin-token.
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  adminToken,
+  adminTokenFile,
+  counts,
+  dataDir,
+  db,
+  defaultSettings,
+  deliveryCounts,
+  findByEmail,
+  findByToken,
+  getMailing,
+  getSettings,
+  newToken,
+  now,
+  saveSettings,
+  type Mailing,
+  type SettingKey,
+  type Settings,
+  type Subscriber,
+} from './db';
+import { confirmationEmail, escapeHtml, send, testEmail } from './mail';
+import { adminPage, field, html, loginPage, publicPage } from './pages';
+
+const HOST = process.env.HOST ?? '127.0.0.1';
+const PUBLIC_PORT = Number(process.env.PUBLIC_PORT ?? 8796);
+const ADMIN_PORT = Number(process.env.ADMIN_PORT ?? 8797);
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const log = (...args: unknown[]) => console.log(new Date().toISOString(), ...args);
+
+type ServerLike = { requestIP(request: Request): { address: string } | null };
+
+// ---- Helpers ----
+
+const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z0-9-]{2,}$/i;
+function normalizeEmail(raw: string) {
+  const email = raw.trim();
+  return email.length <= 254 && EMAIL.test(email) ? email : null;
+}
+
+const hits = new Map<string, number[]>();
+function allow(key: string, limit: number, windowMs: number) {
+  const t = Date.now();
+  const recent = (hits.get(key) ?? []).filter((x) => t - x < windowMs);
+  const ok = recent.length < limit;
+  if (ok) recent.push(t);
+  hits.set(key, recent);
+  return ok;
+}
+setInterval(() => {
+  const t = Date.now();
+  for (const [key, list] of hits) if (list.every((x) => t - x > HOUR)) hits.delete(key);
+}, 10 * MINUTE);
+
+function clientIp(req: Request, server: ServerLike) {
+  const direct = server.requestIP(req)?.address ?? '';
+  const forwarded = req.headers.get('x-forwarded-for');
+  const fromProxy = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(direct);
+  return forwarded && fromProxy ? (forwarded.split(',')[0] ?? '').trim() : direct;
+}
+
+async function readForm(req: Request): Promise<Record<string, string>> {
+  const type = req.headers.get('content-type') ?? '';
+  const out: Record<string, string> = {};
+  if (type.includes('application/json')) {
+    const data = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    for (const [key, value] of Object.entries(data ?? {})) out[key] = String(value ?? '');
+  } else if (type.includes('form')) {
+    const form = await req.formData();
+    for (const [key, value] of form) if (typeof value === 'string') out[key] = value;
+  }
+  return out;
+}
+
+const redirect = (location: string, headers: Record<string, string> = {}) =>
+  new Response(null, { status: 303, headers: { Location: location, ...headers } });
+
+const personalize = (body: string, unsubscribeUrl: string) =>
+  body.replace(/\{\{\s*UNSUBSCRIBE_URL\s*\}\}/g, escapeHtml(unsubscribeUrl));
+const hasUnsubscribe = (body: string) => /\{\{\s*UNSUBSCRIBE_URL\s*\}\}/.test(body);
+
+const smtpError = (error: unknown) => {
+  const e = error as { message?: string; response?: string; code?: string };
+  return [e.code, e.response ?? e.message].filter(Boolean).join(': ') || String(error);
+};
+
+// ---- Public: subscribe, confirm, unsubscribe ----
+
+async function subscribe(req: Request, server: ServerLike, s: Settings, json: boolean) {
+  const form = await readForm(req);
+  const reply = (status: number, title: string, text: string, error?: string) =>
+    json
+      ? Response.json({ ok: status < 300, ...(error ? { error } : {}) }, { status })
+      : html(publicPage(s.site_url, title, text), status);
+  const done = () =>
+    reply(
+      200,
+      'Check your inbox',
+      'We sent you an email with a link. Click it to confirm your subscription. If nothing arrives within a few minutes, look in your spam folder.',
+    );
+
+  if (form.website) return done(); // honeypot field, filled only by bots
+  const email = normalizeEmail(form.email ?? '');
+  if (!email)
+    return reply(
+      400,
+      'That address did not work',
+      'Please go back and check the email address.',
+      'invalid_email',
+    );
+  const ip = clientIp(req, server);
+  if (!allow(`subscribe:${ip}`, 5, HOUR))
+    return reply(429, 'Too many attempts', 'Please try again in an hour.', 'rate_limited');
+
+  const source = (form.source ?? '').slice(0, 100) || null;
+  let sub = findByEmail(email);
+  if (!sub) {
+    db.query(
+      `INSERT INTO subscribers (email, status, token, source, created_at, signup_ip)
+       VALUES ($email, 'pending', $token, $source, $created_at, $ip)`,
+    ).run({ email, token: newToken(), source, created_at: now(), ip });
+    sub = findByEmail(email);
+  } else if (sub.status === 'confirmed') {
+    return done(); // already on the list; same answer, so the form does not reveal who is
+  } else if (sub.status === 'unsubscribed') {
+    db.query(
+      `UPDATE subscribers SET status = 'pending', signup_ip = $ip, source = COALESCE($source, source)
+       WHERE id = $id`,
+    ).run({ ip, source, id: sub.id });
+  }
+  if (!sub) return reply(500, 'Something went wrong', 'Please try again later.', 'internal');
+
+  // At most one confirmation email per address every 10 minutes, and 200 per hour overall.
+  if (sub.confirm_sent_at && Date.now() - Date.parse(sub.confirm_sent_at) < 10 * MINUTE)
+    return done();
+  if (!allow('confirmations', 200, HOUR)) {
+    log('confirmation limit reached, not sending to subscriber', sub.id);
+    return done();
+  }
+  try {
+    await send(s, { to: sub.email, ...confirmationEmail(s, sub.token) });
+    db.query('UPDATE subscribers SET confirm_sent_at = $t WHERE id = $id').run({
+      t: now(),
+      id: sub.id,
+    });
+    log('confirmation sent to subscriber', sub.id);
+  } catch (error) {
+    log('confirmation failed for subscriber', sub.id, smtpError(error));
+    return reply(
+      502,
+      'Something went wrong',
+      'We could not send the confirmation email just now. Please try again later, or write to <a href="mailto:roar@laion.ai">roar@laion.ai</a>.',
+      'send_failed',
+    );
+  }
+  return done();
+}
+
+function confirm(req: Request, url: URL, server: ServerLike, s: Settings) {
+  const token = url.searchParams.get('t') ?? '';
+  const sub = token ? findByToken(token) : null;
+  const action = `/confirm?t=${encodeURIComponent(token)}`;
+  if (!sub)
+    return html(
+      publicPage(
+        s.site_url,
+        'This link does not work',
+        'It may be incomplete. Please sign up again on roar.laion.ai.',
+      ),
+      404,
+    );
+  if (sub.status === 'unsubscribed')
+    return html(
+      publicPage(
+        s.site_url,
+        'You unsubscribed earlier',
+        'To get news again, please sign up again on roar.laion.ai.',
+      ),
+    );
+  if (req.method === 'POST' && sub.status === 'pending') {
+    db.query(
+      `UPDATE subscribers SET status = 'confirmed', confirmed_at = $t, confirm_ip = $ip
+       WHERE id = $id`,
+    ).run({ t: now(), ip: clientIp(req, server), id: sub.id });
+    log('subscriber confirmed', sub.id);
+  }
+  if (req.method === 'POST' || sub.status === 'confirmed')
+    return html(
+      publicPage(
+        s.site_url,
+        'You are subscribed',
+        'Thank you. We will email you about deadlines, the review and the conference. Every email has a link to unsubscribe.',
+      ),
+    );
+  // Confirm with a button, not on GET: mail scanners open links, people press buttons.
+  return html(
+    publicPage(
+      s.site_url,
+      'Confirm your subscription',
+      `Get news about LAION ROAR 2027 at <strong>${escapeHtml(sub.email)}</strong>.`,
+      { label: 'Confirm subscription', url: action },
+    ),
+  );
+}
+
+function unsubscribe(req: Request, url: URL, s: Settings) {
+  const token = url.searchParams.get('t') ?? '';
+  const sub = token ? findByToken(token) : null;
+  if (!sub)
+    return html(
+      publicPage(
+        s.site_url,
+        'This link does not work',
+        'It may be incomplete. Write to <a href="mailto:roar@laion.ai">roar@laion.ai</a> and we will take you off the list.',
+      ),
+      404,
+    );
+  // POST also covers one-click unsubscribe from mail apps (RFC 8058).
+  if (req.method === 'POST' && sub.status !== 'unsubscribed') {
+    db.query(
+      "UPDATE subscribers SET status = 'unsubscribed', unsubscribed_at = $t WHERE id = $id",
+    ).run({ t: now(), id: sub.id });
+    log('subscriber unsubscribed', sub.id);
+  }
+  if (req.method === 'POST' || sub.status === 'unsubscribed')
+    return html(
+      publicPage(
+        s.site_url,
+        'You are unsubscribed',
+        'You will not get any more emails from ROAR news. If this was a mistake, sign up again on roar.laion.ai.',
+      ),
+    );
+  return html(
+    publicPage(
+      s.site_url,
+      'Unsubscribe from ROAR news?',
+      `<strong>${escapeHtml(sub.email)}</strong> will not get any more emails from us.`,
+      { label: 'Unsubscribe', url: `/unsubscribe?t=${encodeURIComponent(token)}` },
+    ),
+  );
+}
+
+async function publicFetch(req: Request, server: ServerLike) {
+  const url = new URL(req.url);
+  const s = getSettings();
+  const accept = req.headers.get('accept') ?? '';
+  const json = accept.includes('application/json') && !accept.includes('text/html');
+  switch (url.pathname) {
+    case '/health':
+      return new Response('ok');
+    case '/subscribe':
+      return req.method === 'POST'
+        ? subscribe(req, server, s, json)
+        : Response.redirect(`${s.site_url}/`, 302);
+    case '/confirm':
+      return confirm(req, url, server, s);
+    case '/unsubscribe':
+      return unsubscribe(req, url, s);
+    case '/':
+      return Response.redirect(`${s.site_url}/`, 302);
+    default:
+      return html(publicPage(s.site_url, 'Not found', 'This page does not exist.'), 404);
+  }
+}
+
+// ---- Admin ----
+
+const sessions = new Map<string, number>();
+const SESSION_MS = 12 * HOUR;
+const sha = (value: string) => createHash('sha256').update(value).digest();
+
+function cookie(req: Request, name: string) {
+  for (const part of (req.headers.get('cookie') ?? '').split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return rest.join('=');
+  }
+  return null;
+}
+
+function loggedIn(req: Request) {
+  const id = cookie(req, 'roar_admin');
+  const expires = id ? sessions.get(id) : undefined;
+  if (!id || !expires) return false;
+  if (expires < Date.now()) {
+    sessions.delete(id);
+    return false;
+  }
+  return true;
+}
+
+// Only accept form posts from the admin page itself (opened at localhost through the tunnel).
+function sameOrigin(req: Request) {
+  const origin = req.headers.get('origin');
+  if (!origin || origin === 'null') return !origin;
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
+const statusLabel: Record<string, string> = {
+  pending: 'waiting',
+  confirmed: 'confirmed',
+  unsubscribed: 'unsubscribed',
+  draft: 'draft',
+  sending: 'sending',
+  sent: 'sent',
+  stopped: 'stopped',
+};
+const day = (iso: string | null) => (iso ? escapeHtml(iso.slice(0, 16).replace('T', ' ')) : '');
+
+function dashboard(flash?: { ok: boolean; text: string }, testTo = '') {
+  const s = getSettings();
+  const c = counts();
+  const subs = db
+    .query('SELECT * FROM subscribers ORDER BY id DESC LIMIT 500')
+    .all() as Subscriber[];
+  const security = (['starttls', 'tls', 'none'] as const)
+    .map(
+      (value) =>
+        `<option value="${value}"${s.smtp_security === value ? ' selected' : ''}>${{ starttls: 'STARTTLS (port 587)', tls: 'TLS (port 465)', none: 'None (not recommended)' }[value]}</option>`,
+    )
+    .join('');
+  const rows = subs
+    .map(
+      (sub) => `<tr>
+        <td>${escapeHtml(sub.email)}</td>
+        <td>${statusLabel[sub.status]}</td>
+        <td>${day(sub.created_at)}</td>
+        <td>${day(sub.confirmed_at)}</td>
+        <td>${escapeHtml(sub.source ?? '')}</td>
+        <td style="white-space:nowrap">
+          ${sub.status !== 'unsubscribed' ? `<form method="post" action="/subscribers/unsubscribe" style="display:inline"><input type="hidden" name="id" value="${sub.id}"><button class="danger" type="submit">Unsubscribe</button></form>` : ''}
+          <form method="post" action="/subscribers/delete" style="display:inline" onsubmit="return confirm('Delete this subscriber and every record of them?')"><input type="hidden" name="id" value="${sub.id}"><button class="danger" type="submit">Delete</button></form>
+        </td></tr>`,
+    )
+    .join('');
+  return adminPage(
+    'ROAR news admin',
+    `<div class="card">
+      <h1>ROAR news</h1>
+      <div class="stats">
+        <div><b>${c.confirmed}</b>confirmed</div>
+        <div><b>${c.pending}</b>waiting for confirmation</div>
+        <div><b>${c.unsubscribed}</b>unsubscribed</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Mail server</h2>
+      <form method="post" action="/settings">
+        <div class="grid">
+          ${field('smtp_host', 'SMTP server', s.smtp_host)}
+          ${field('smtp_port', 'Port', s.smtp_port, { hint: 'bude can reach 587, not 465' })}
+          <label>Security<select name="smtp_security">${security}</select></label>
+          ${field('smtp_user', 'Username', s.smtp_user)}
+          ${field('smtp_pass', 'Password', '', {
+            type: 'password',
+            placeholder: s.smtp_pass ? 'Saved. Leave empty to keep it.' : 'Not set yet',
+          })}
+        </div>
+        <h2>Sender</h2>
+        <div class="grid">
+          ${field('from_name', 'From name', s.from_name)}
+          ${field('from_email', 'From address', s.from_email, { hint: 'Must be the mailbox above' })}
+          ${field('reply_to', 'Reply-To', s.reply_to, { hint: 'Where replies go' })}
+        </div>
+        <h2>Links and speed</h2>
+        <div class="grid">
+          ${field('public_url', 'Public address of this service', s.public_url, { hint: 'Used in confirm and unsubscribe links' })}
+          ${field('site_url', 'Website', s.site_url)}
+          ${field('rate_per_minute', 'Emails per minute in a mailing', s.rate_per_minute, { hint: '1 to 120; the mail host may limit sending per hour' })}
+        </div>
+        <button type="submit">Save settings</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Send a test email</h2>
+      <p class="muted">Uses the saved settings. Save first if you changed anything.</p>
+      <form method="post" action="/test" class="row">
+        <label>To<input name="to" type="email" required value="${escapeHtml(testTo)}"></label>
+        <button type="submit">Send test</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Subscribers</h2>
+      <p class="muted">Latest 500. <a href="/subscribers.csv">Download all as CSV</a>, with the sign-up and confirmation times and IP addresses that prove consent.</p>
+      <table>
+        <thead><tr><th>Email</th><th>Status</th><th>Signed up (UTC)</th><th>Confirmed</th><th>Source</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6" class="muted">Nobody yet.</td></tr>'}</tbody>
+      </table>
+    </div>`,
+    flash,
+  );
+}
+
+function mailingsPage(flash?: { ok: boolean; text: string }) {
+  const mailings = db.query('SELECT * FROM mailings ORDER BY id DESC').all() as Mailing[];
+  const rows = mailings
+    .map((m) => {
+      const d = deliveryCounts(m.id);
+      return `<tr><td><a href="/mailings/${m.id}">${escapeHtml(m.subject)}</a></td><td>${statusLabel[m.status]}</td><td>${day(m.created_at)}</td><td>${d.sent}</td><td>${d.failed}</td></tr>`;
+    })
+    .join('');
+  return adminPage(
+    'Mailings',
+    `<div class="card">
+      <h1>Mailings</h1>
+      <table>
+        <thead><tr><th>Subject</th><th>Status</th><th>Created (UTC)</th><th>Sent</th><th>Failed</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5" class="muted">No mailings yet.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>New mailing</h2>
+      <p class="muted">Paste a copy of newsletter/roar-email-template.html with your text. It must contain {{UNSUBSCRIBE_URL}}; each subscriber gets their own link there.</p>
+      <form method="post" action="/mailings">
+        ${field('subject', 'Subject', '')}
+        <label>HTML<textarea name="html" required></textarea></label>
+        <button type="submit">Save draft</button>
+      </form>
+    </div>`,
+    flash,
+  );
+}
+
+function mailingPage(m: Mailing, flash?: { ok: boolean; text: string }, testTo = '') {
+  const d = deliveryCounts(m.id);
+  const audience = counts().confirmed;
+  const failures = db
+    .query(
+      `SELECT s.email, d.error FROM deliveries d JOIN subscribers s ON s.id = d.subscriber_id
+       WHERE d.mailing_id = $id AND d.status = 'failed' ORDER BY d.at DESC LIMIT 50`,
+    )
+    .all({ id: m.id }) as { email: string; error: string }[];
+  const editable = m.status === 'draft';
+  const actions = {
+    draft: hasUnsubscribe(m.html)
+      ? `<form method="post" action="/mailings/${m.id}/send" onsubmit="return confirm('Send to ${audience} subscribers now?')">
+          <label style="display:flex;gap:.5rem;align-items:center;font-weight:400"><input type="checkbox" name="checked" required style="width:auto;margin:0"> I sent myself a test and it looks right</label>
+          <button type="submit">Send to ${audience} confirmed subscribers</button>
+        </form>`
+      : '<div class="flash err">This mailing has no {{UNSUBSCRIBE_URL}} link, so it cannot be sent. Every mailing needs one.</div>',
+    sending: `<p>Sending: ${d.sent} sent, ${d.failed} failed so far.</p><form method="post" action="/mailings/${m.id}/stop"><button class="secondary" type="submit">Stop sending</button></form><meta http-equiv="refresh" content="10">`,
+    stopped: `<p>Stopped after ${d.sent} sent, ${d.failed} failed.</p><form method="post" action="/mailings/${m.id}/resume"><button type="submit">Resume sending</button></form>`,
+    sent: `<p>Finished ${day(m.finished_at)}: ${d.sent} sent, ${d.failed} failed.</p>${d.failed ? `<form method="post" action="/mailings/${m.id}/retry"><button class="secondary" type="submit">Retry the ${d.failed} failed</button></form>` : ''}`,
+  }[m.status];
+  return adminPage(
+    m.subject,
+    `<div class="card">
+      <h1>${escapeHtml(m.subject)}</h1>
+      <p class="muted">Status: ${statusLabel[m.status]} · created ${day(m.created_at)}</p>
+      ${actions}
+    </div>
+    <div class="card">
+      <h2>Test</h2>
+      <form method="post" action="/mailings/${m.id}/test" class="row">
+        <label>Send a test to<input name="to" type="email" required value="${escapeHtml(testTo)}"></label>
+        <button class="secondary" type="submit">Send test</button>
+      </form>
+    </div>
+    ${
+      editable
+        ? `<div class="card"><h2>Edit</h2>
+            <form method="post" action="/mailings/${m.id}/update">
+              ${field('subject', 'Subject', m.subject)}
+              <label>HTML<textarea name="html" required>${escapeHtml(m.html)}</textarea></label>
+              <button type="submit">Save</button>
+            </form>
+            <form method="post" action="/mailings/${m.id}/delete" onsubmit="return confirm('Delete this draft?')" style="margin-top:1rem"><button class="danger" type="submit">Delete draft</button></form>
+          </div>`
+        : ''
+    }
+    ${
+      failures.length
+        ? `<div class="card"><h2>Failed</h2><table><thead><tr><th>Email</th><th>Error</th></tr></thead><tbody>${failures
+            .map(
+              (f) =>
+                `<tr><td>${escapeHtml(f.email)}</td><td>${escapeHtml(f.error ?? '')}</td></tr>`,
+            )
+            .join('')}</tbody></table></div>`
+        : ''
+    }
+    <div class="card"><h2>Preview</h2><iframe src="/mailings/${m.id}/preview" title="Preview"></iframe></div>`,
+    flash,
+  );
+}
+
+async function adminFetch(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  if (req.method === 'POST' && !sameOrigin(req)) return new Response('Forbidden', { status: 403 });
+
+  if (path === '/login') {
+    if (req.method !== 'POST') return html(loginPage());
+    if (!allow('login', 10, 15 * MINUTE))
+      return html(loginPage('Too many attempts. Wait 15 minutes.'), 429);
+    const form = await readForm(req);
+    if (!timingSafeEqual(sha(form.token ?? ''), sha(adminToken)))
+      return html(loginPage('That token is not right.'), 401);
+    const id = randomBytes(32).toString('base64url');
+    sessions.set(id, Date.now() + SESSION_MS);
+    log('admin login');
+    return redirect('/', {
+      'Set-Cookie': `roar_admin=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}`,
+    });
+  }
+  if (!loggedIn(req)) return redirect('/login');
+
+  if (path === '/logout' && req.method === 'POST') {
+    const id = cookie(req, 'roar_admin');
+    if (id) sessions.delete(id);
+    return redirect('/login', {
+      'Set-Cookie': 'roar_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0',
+    });
+  }
+
+  if (path === '/' && req.method === 'GET') {
+    const saved = url.searchParams.get('saved');
+    return html(dashboard(saved ? { ok: true, text: 'Settings saved.' } : undefined));
+  }
+
+  if (path === '/settings' && req.method === 'POST') {
+    const form = await readForm(req);
+    const values: Partial<Settings> = {};
+    for (const key of Object.keys(defaultSettings) as SettingKey[]) {
+      const value = (form[key] ?? '').trim();
+      if (key === 'smtp_pass') {
+        if (form[key]) values.smtp_pass = form[key];
+        continue;
+      }
+      if (form[key] === undefined) continue;
+      values[key] = key.endsWith('_url') ? value.replace(/\/+$/, '') : value;
+    }
+    const port = Number(values.smtp_port);
+    const rate = Number(values.rate_per_minute);
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      return html(dashboard({ ok: false, text: 'The port must be a number like 587.' }));
+    if (!Number.isFinite(rate) || rate < 1 || rate > 120)
+      return html(dashboard({ ok: false, text: 'Emails per minute must be between 1 and 120.' }));
+    saveSettings(values);
+    log('settings saved');
+    return redirect('/?saved=1');
+  }
+
+  if (path === '/test' && req.method === 'POST') {
+    const form = await readForm(req);
+    const to = normalizeEmail(form.to ?? '');
+    if (!to) return html(dashboard({ ok: false, text: 'Enter a valid address.' }));
+    const s = getSettings();
+    try {
+      const info = await send(s, { to, ...testEmail(s) });
+      log('test email sent', info.response);
+      return html(
+        dashboard(
+          {
+            ok: true,
+            text: `Sent to ${to}. The mail server answered: ${info.response}. Check that inbox, and its spam folder.`,
+          },
+          to,
+        ),
+      );
+    } catch (error) {
+      log('test email failed', smtpError(error));
+      return html(dashboard({ ok: false, text: `Sending failed: ${smtpError(error)}` }, to));
+    }
+  }
+
+  if (path === '/subscribers.csv' && req.method === 'GET') {
+    const subs = db.query('SELECT * FROM subscribers ORDER BY id').all() as Subscriber[];
+    const columns = [
+      'email',
+      'status',
+      'created_at',
+      'signup_ip',
+      'confirm_sent_at',
+      'confirmed_at',
+      'confirm_ip',
+      'unsubscribed_at',
+      'source',
+    ] as const;
+    const csv = [
+      columns.join(','),
+      ...subs.map((sub) =>
+        columns.map((c) => `"${String(sub[c] ?? '').replace(/"/g, '""')}"`).join(','),
+      ),
+    ].join('\n');
+    return new Response(`${csv}\n`, {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="roar-subscribers-${now().slice(0, 10)}.csv"`,
+      },
+    });
+  }
+
+  if (
+    (path === '/subscribers/delete' || path === '/subscribers/unsubscribe') &&
+    req.method === 'POST'
+  ) {
+    const id = Number((await readForm(req)).id);
+    if (path.endsWith('delete')) {
+      db.query('DELETE FROM subscribers WHERE id = $id').run({ id });
+      log('subscriber deleted', id);
+    } else {
+      db.query(
+        "UPDATE subscribers SET status = 'unsubscribed', unsubscribed_at = $t WHERE id = $id",
+      ).run({ t: now(), id });
+      log('subscriber unsubscribed by admin', id);
+    }
+    return redirect('/');
+  }
+
+  if (path === '/mailings') {
+    if (req.method === 'GET') return html(mailingsPage());
+    const form = await readForm(req);
+    const subject = (form.subject ?? '').trim();
+    if (!subject || !form.html)
+      return html(mailingsPage({ ok: false, text: 'Subject and HTML are both needed.' }));
+    db.query(
+      "INSERT INTO mailings (subject, html, status, created_at) VALUES ($subject, $html, 'draft', $t)",
+    ).run({ subject, html: form.html, t: now() });
+    const id = (db.query('SELECT last_insert_rowid() AS id').get() as { id: number }).id;
+    return redirect(`/mailings/${id}`);
+  }
+
+  const match = path.match(/^\/mailings\/(\d+)(?:\/([a-z]+))?$/);
+  if (match) {
+    const m = getMailing(Number(match[1]));
+    if (!m) return html(mailingsPage({ ok: false, text: 'That mailing does not exist.' }), 404);
+    const action = match[2] ?? '';
+    if (req.method === 'GET' && action === '') return html(mailingPage(m));
+    if (req.method === 'GET' && action === 'preview')
+      return new Response(personalize(m.html, '#unsubscribe'), {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy':
+            "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'",
+          'X-Frame-Options': 'SAMEORIGIN',
+        },
+      });
+    if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    const form = await readForm(req);
+    switch (action) {
+      case 'update': {
+        if (m.status !== 'draft') return redirect(`/mailings/${m.id}`);
+        db.query('UPDATE mailings SET subject = $subject, html = $html WHERE id = $id').run({
+          subject: (form.subject ?? m.subject).trim() || m.subject,
+          html: form.html || m.html,
+          id: m.id,
+        });
+        return html(mailingPage(getMailing(m.id)!, { ok: true, text: 'Saved.' }));
+      }
+      case 'delete':
+        if (m.status === 'draft') db.query('DELETE FROM mailings WHERE id = $id').run({ id: m.id });
+        return redirect('/mailings');
+      case 'test': {
+        const to = normalizeEmail(form.to ?? '');
+        if (!to) return html(mailingPage(m, { ok: false, text: 'Enter a valid address.' }));
+        const s = getSettings();
+        try {
+          await send(s, {
+            to,
+            subject: `[Test] ${m.subject}`,
+            html: personalize(m.html, `${s.public_url}/unsubscribe?t=test`),
+          });
+          return html(mailingPage(m, { ok: true, text: `Test sent to ${to}.` }, to));
+        } catch (error) {
+          return html(
+            mailingPage(m, { ok: false, text: `Sending failed: ${smtpError(error)}` }, to),
+          );
+        }
+      }
+      case 'send':
+        if (m.status === 'draft' && hasUnsubscribe(m.html)) {
+          db.query("UPDATE mailings SET status = 'sending', started_at = $t WHERE id = $id").run({
+            t: now(),
+            id: m.id,
+          });
+          log('mailing started', m.id);
+        }
+        return redirect(`/mailings/${m.id}`);
+      case 'stop':
+        if (m.status === 'sending')
+          db.query("UPDATE mailings SET status = 'stopped' WHERE id = $id").run({ id: m.id });
+        return redirect(`/mailings/${m.id}`);
+      case 'resume':
+        if (m.status === 'stopped')
+          db.query("UPDATE mailings SET status = 'sending' WHERE id = $id").run({ id: m.id });
+        return redirect(`/mailings/${m.id}`);
+      case 'retry':
+        if (m.status === 'sent') {
+          db.query("DELETE FROM deliveries WHERE mailing_id = $id AND status = 'failed'").run({
+            id: m.id,
+          });
+          db.query("UPDATE mailings SET status = 'sending', finished_at = NULL WHERE id = $id").run(
+            {
+              id: m.id,
+            },
+          );
+        }
+        return redirect(`/mailings/${m.id}`);
+    }
+  }
+  return new Response('Not found', { status: 404 });
+}
+
+// ---- Sending worker: one email at a time, at the configured rate ----
+
+async function tick() {
+  let wait = 5000;
+  try {
+    const m = db
+      .query("SELECT * FROM mailings WHERE status = 'sending' ORDER BY id LIMIT 1")
+      .get() as Mailing | null;
+    if (m) {
+      const next = db
+        .query(
+          `SELECT * FROM subscribers s
+           WHERE s.status = 'confirmed' AND s.confirmed_at <= $started
+             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.mailing_id = $id AND d.subscriber_id = s.id)
+           ORDER BY s.id LIMIT 1`,
+        )
+        .get({ id: m.id, started: m.started_at }) as Subscriber | null;
+      if (!next) {
+        db.query("UPDATE mailings SET status = 'sent', finished_at = $t WHERE id = $id").run({
+          t: now(),
+          id: m.id,
+        });
+        log('mailing finished', m.id, deliveryCounts(m.id));
+        wait = 1000;
+      } else {
+        const s = getSettings();
+        const unsubscribeUrl = `${s.public_url}/unsubscribe?t=${encodeURIComponent(next.token)}`;
+        const record = db.query(
+          `INSERT OR REPLACE INTO deliveries (mailing_id, subscriber_id, status, error, at)
+           VALUES ($mailing, $subscriber, $status, $error, $at)`,
+        );
+        try {
+          await send(s, {
+            to: next.email,
+            subject: m.subject,
+            html: personalize(m.html, unsubscribeUrl),
+            headers: {
+              'List-Unsubscribe': `<${unsubscribeUrl}>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
+          });
+          record.run({
+            mailing: m.id,
+            subscriber: next.id,
+            status: 'sent',
+            error: null,
+            at: now(),
+          });
+        } catch (error) {
+          record.run({
+            mailing: m.id,
+            subscriber: next.id,
+            status: 'failed',
+            error: smtpError(error).slice(0, 500),
+            at: now(),
+          });
+          log('delivery failed', m.id, next.id, smtpError(error));
+        }
+        const rate = Math.min(Math.max(Number(s.rate_per_minute) || 10, 1), 120);
+        wait = Math.round(MINUTE / rate);
+      }
+    }
+  } catch (error) {
+    log('worker error', String(error));
+    wait = 10_000;
+  }
+  setTimeout(tick, wait);
+}
+
+// ---- Start ----
+
+const onError = (error: Error) => {
+  log('request error', error.stack ?? String(error));
+  return new Response('Internal error', { status: 500 });
+};
+
+Bun.serve({
+  hostname: HOST,
+  port: PUBLIC_PORT,
+  maxRequestBodySize: 64 * 1024,
+  fetch: (req, server) => publicFetch(req, server),
+  error: onError,
+});
+Bun.serve({
+  hostname: HOST,
+  port: ADMIN_PORT,
+  maxRequestBodySize: 5 * 1024 * 1024,
+  fetch: (req) => adminFetch(req),
+  error: onError,
+});
+setTimeout(tick, 2000);
+
+log(`ROAR news: public on http://${HOST}:${PUBLIC_PORT}, admin on http://${HOST}:${ADMIN_PORT}`);
+log(`data in ${dataDir}; admin token in ${adminTokenFile}`);

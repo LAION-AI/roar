@@ -21,3 +21,6 @@ dist/
 
 # Print kit, built by scripts/build-print.ts (bun run print; also in CI)
 /public/press/
+
+# ROAR news service: local data (subscribers, settings, admin token)
+/newsletter/server/data/
