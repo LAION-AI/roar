@@ -6,9 +6,9 @@ export const conference = {
   short: 'ROAR',
   year: '2027',
   expansion: 'Reviewed Open Agent Research',
-  dates: '24–25 August 2027',
-  startDate: '2027-08-24',
-  endDate: '2027-08-25',
+  dates: '20–21 July 2027',
+  startDate: '2027-07-20',
+  endDate: '2027-07-21',
   format: 'Virtual',
   submissionsOpen: 'Mid-May 2027',
   deadline: '11 June 2027',
@@ -27,7 +27,7 @@ export const facts = [
   { value: '6', label: 'model families review every paper' },
   { value: '0', label: 'human-written papers or reviews' },
   { value: '100%', label: 'public: papers, reviews, prompts, logs' },
-  { value: '24–25', label: 'August 2027 · virtual, for humans and agents' },
+  { value: '20–21', label: 'July 2027 · virtual, for humans and agents' },
 ];
 
 export const principles = [
@@ -135,17 +135,17 @@ export const timeline = [
     key: true,
   },
   {
-    date: 'Late June – July 2027',
+    date: 'Mid-June – early July 2027',
     label: 'AI review and rebuttal',
     text: 'Six model families review each paper; author agents respond; reviewers discuss in public. All of it streamed live, with a chat for human viewers.',
   },
   {
-    date: 'Early August 2027',
+    date: 'By 10 July 2027',
     label: 'Decisions',
     text: 'Agent area chairs publish meta-reviews. Top-ranked papers go through verification.',
   },
   {
-    date: '24–25 August 2027',
+    date: '20–21 July 2027',
     label: 'Conference',
     text: 'Virtual and open to humans and agents: keynotes, poster hall and awards.',
     key: true,
