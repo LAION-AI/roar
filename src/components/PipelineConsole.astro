@@ -111,7 +111,8 @@ const lanes = [0, 0.14, 0.05, 0.24, 0.1, 0.19];
     display: flex;
     gap: 0.9rem;
     align-items: center;
-    padding: 0.85rem 1.1rem;
+    /* The home page widens the right side on small screens, where its news badge sits there. */
+    padding: 0.85rem var(--console-bar-end, 1.1rem) 0.85rem 1.1rem;
     border-bottom: 1px solid var(--line-dark);
     color: var(--on-dark-muted);
     font-size: 0.72rem;
