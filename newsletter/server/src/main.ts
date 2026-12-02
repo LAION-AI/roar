@@ -26,6 +26,13 @@ import {
   type Settings,
   type Subscriber,
 } from './db';
+import {
+  type Composed,
+  composedFromForm,
+  composeEmail,
+  composeProblem,
+  emptyComposed,
+} from './compose';
 import { addUnsubscribeFooter, confirmationEmail, escapeHtml, send, testEmail } from './mail';
 import { adminPage, field, html, loginPage, publicPage } from './pages';
 
@@ -149,27 +156,40 @@ async function subscribe(req: Request, server: ServerLike, s: Settings, json: bo
   // At most one confirmation email per address every 10 minutes, and 200 per hour overall.
   if (sub.confirm_sent_at && Date.now() - Date.parse(sub.confirm_sent_at) < 10 * MINUTE)
     return done();
+  if (confirming.has(sub.id)) return done();
   if (!allow('confirmations', 200, HOUR)) {
     log('confirmation limit reached, not sending to subscriber', sub.id);
     return done();
   }
-  try {
-    await send(s, { to: sub.email, ...confirmationEmail(s, sub.token) });
-    db.query('UPDATE subscribers SET confirm_sent_at = $t WHERE id = $id').run({
-      t: now(),
-      id: sub.id,
-    });
-    log('confirmation sent to subscriber', sub.id);
-  } catch (error) {
-    log('confirmation failed for subscriber', sub.id, smtpError(error));
-    return reply(
-      502,
-      'Something went wrong',
-      'We could not send the confirmation email just now. Please try again later, or write to <a href="mailto:roar@laion.ai">roar@laion.ai</a>.',
-      'send_failed',
-    );
-  }
+  // Answer right away: the mail server takes seconds, and the visitor would stare at a
+  // frozen page. The email goes out in the background.
+  void sendConfirmation(s, sub.id, sub.email, sub.token);
   return done();
+}
+
+// Sends the confirmation email, retrying after 1 and 10 minutes if the mail server fails.
+// If all three tries fail, confirm_sent_at stays empty, so signing up again tries again.
+const confirming = new Set<number>();
+async function sendConfirmation(s: Settings, id: number, email: string, token: string) {
+  confirming.add(id);
+  try {
+    for (const wait of [0, MINUTE, 10 * MINUTE]) {
+      if (wait) await Bun.sleep(wait);
+      try {
+        await send(s, { to: email, ...confirmationEmail(s, token) });
+        db.query('UPDATE subscribers SET confirm_sent_at = $t WHERE id = $id').run({
+          t: now(),
+          id,
+        });
+        log('confirmation sent to subscriber', id);
+        return;
+      } catch (error) {
+        log('confirmation failed for subscriber', id, smtpError(error));
+      }
+    }
+  } finally {
+    confirming.delete(id);
+  }
 }
 
 function confirm(req: Request, url: URL, server: ServerLike, s: Settings) {
@@ -417,7 +437,36 @@ function dashboard(flash?: { ok: boolean; text: string }, testTo = '') {
   );
 }
 
-function mailingsPage(flash?: { ok: boolean; text: string }) {
+const parseComposed = (source: string): Composed => ({ ...emptyComposed, ...JSON.parse(source) });
+
+// The form for a mailing written as text; the service puts the text into the ROAR template.
+function composeForm(action: string, subject: string, c: Composed, submit: string) {
+  const example =
+    'Hi everyone,&#10;&#10;Submissions for LAION ROAR 2027 are open. Here is what you need:&#10;&#10;- the author kit&#10;- the rules at https://roar.laion.ai/call-for-papers/';
+  return `<form method="post" action="${action}">
+      <input type="hidden" name="mode" value="text">
+      ${field('subject', 'Subject', subject)}
+      <div class="grid">
+        ${field('label', 'Label (optional)', c.label, { hint: 'A small yellow tag above the headline', placeholder: 'News' })}
+        ${field('headline', 'Headline (optional)', c.headline, { hint: 'Large text at the top', placeholder: 'Submissions are open' })}
+      </div>
+      <label>Text<span>A blank line starts a new paragraph. Lines starting with "- " make a list, a line starting with "## " a subheading. **bold**, [link text](https://…) and plain https:// links work.</span>
+        <textarea name="text" required placeholder="${example}" style="font-family: inherit; font-size: .95rem; min-height: 18rem">${escapeHtml(c.text)}</textarea></label>
+      <div class="grid">
+        ${field('button_text', 'Button text (optional)', c.button_text, { placeholder: 'Read the call for papers' })}
+        ${field('button_url', 'Button link', c.button_url, { placeholder: 'https://roar.laion.ai/call-for-papers/' })}
+      </div>
+      <label style="display:flex;gap:.5rem;align-items:center;font-weight:400"><input type="checkbox" name="key_dates"${c.key_dates ? ' checked' : ''} style="width:auto;margin:0"> Add the key dates table from the template</label>
+      <label>Sign-off<span>Comes last, after the button and the key dates.</span>
+        <textarea name="sign_off" rows="2" style="font-family: inherit; font-size: .95rem; min-height: 0">${escapeHtml(c.sign_off)}</textarea></label>
+      <button type="submit">${submit}</button>
+    </form>`;
+}
+
+function mailingsPage(
+  flash?: { ok: boolean; text: string },
+  draft: { subject: string; c: Composed } = { subject: '', c: emptyComposed },
+) {
   const mailings = db.query('SELECT * FROM mailings ORDER BY id DESC').all() as Mailing[];
   const rows = mailings
     .map((m) => {
@@ -436,12 +485,16 @@ function mailingsPage(flash?: { ok: boolean; text: string }) {
     </div>
     <div class="card">
       <h2>New mailing</h2>
-      <p class="muted">Paste a copy of newsletter/roar-email-template.html with your text. Its Unsubscribe link points to {{UNSUBSCRIBE_URL}}, where each subscriber gets their own link. HTML without that placeholder gets a one-line footer with an Unsubscribe link.</p>
-      <form method="post" action="/mailings">
-        ${field('subject', 'Subject', '')}
-        <label>HTML<textarea name="html" required></textarea></label>
-        <button type="submit">Save draft</button>
-      </form>
+      <p class="muted">Write the text. It goes into the ROAR email template, with the logo, the footer and each subscriber's own Unsubscribe link. Saving makes a draft: you see a preview and can send yourself a test before anything goes out.</p>
+      ${composeForm('/mailings', draft.subject, draft.c, 'Save draft and preview')}
+      <details style="margin-top:1.5rem"><summary class="muted">Or paste your own HTML</summary>
+        <p class="muted">Paste a copy of newsletter/roar-email-template.html with your text. Its Unsubscribe link points to {{UNSUBSCRIBE_URL}}, where each subscriber gets their own link. HTML without that placeholder gets a one-line footer with an Unsubscribe link.</p>
+        <form method="post" action="/mailings">
+          ${field('subject', 'Subject', '')}
+          <label>HTML<textarea name="html" required></textarea></label>
+          <button type="submit">Save draft</button>
+        </form>
+      </details>
     </div>`,
     flash,
   );
@@ -485,18 +538,6 @@ function mailingPage(m: Mailing, flash?: { ok: boolean; text: string }, testTo =
       </form>
     </div>
     ${
-      editable
-        ? `<div class="card"><h2>Edit</h2>
-            <form method="post" action="/mailings/${m.id}/update">
-              ${field('subject', 'Subject', m.subject)}
-              <label>HTML<textarea name="html" required>${escapeHtml(m.html)}</textarea></label>
-              <button type="submit">Save</button>
-            </form>
-            <form method="post" action="/mailings/${m.id}/delete" onsubmit="return confirm('Delete this draft?')" style="margin-top:1rem"><button class="danger" type="submit">Delete draft</button></form>
-          </div>`
-        : ''
-    }
-    ${
       failures.length
         ? `<div class="card"><h2>Failed</h2><table><thead><tr><th>Email</th><th>Error</th></tr></thead><tbody>${failures
             .map(
@@ -506,7 +547,28 @@ function mailingPage(m: Mailing, flash?: { ok: boolean; text: string }, testTo =
             .join('')}</tbody></table></div>`
         : ''
     }
-    <div class="card"><h2>Preview</h2><iframe src="/mailings/${m.id}/preview" title="Preview"></iframe></div>`,
+    <div class="card"><h2>Preview</h2><iframe src="/mailings/${m.id}/preview?v=${encodeURIComponent(m.html.length + m.subject)}" title="Preview"></iframe></div>
+    ${
+      editable
+        ? `<div class="card"><h2>Edit</h2>
+            ${
+              m.source
+                ? composeForm(
+                    `/mailings/${m.id}/update`,
+                    m.subject,
+                    parseComposed(m.source),
+                    'Save',
+                  )
+                : `<form method="post" action="/mailings/${m.id}/update">
+              ${field('subject', 'Subject', m.subject)}
+              <label>HTML<textarea name="html" required>${escapeHtml(m.html)}</textarea></label>
+              <button type="submit">Save</button>
+            </form>`
+            }
+            <form method="post" action="/mailings/${m.id}/delete" onsubmit="return confirm('Delete this draft?')" style="margin-top:1rem"><button class="danger" type="submit">Delete draft</button></form>
+          </div>`
+        : ''
+    }`,
     flash,
   );
 }
@@ -639,6 +701,17 @@ async function adminFetch(req: Request): Promise<Response> {
     if (req.method === 'GET') return html(mailingsPage());
     const form = await readForm(req);
     const subject = (form.subject ?? '').trim();
+    if (form.mode === 'text') {
+      const c = composedFromForm(form);
+      const problem = subject ? composeProblem(c) : 'Write a subject.';
+      if (problem) return html(mailingsPage({ ok: false, text: problem }, { subject, c }));
+      db.query(
+        `INSERT INTO mailings (subject, html, source, status, created_at)
+         VALUES ($subject, $html, $source, 'draft', $t)`,
+      ).run({ subject, html: composeEmail(subject, c), source: JSON.stringify(c), t: now() });
+      const id = (db.query('SELECT last_insert_rowid() AS id').get() as { id: number }).id;
+      return redirect(`/mailings/${id}`);
+    }
     if (!subject || !form.html)
       return html(mailingsPage({ ok: false, text: 'Subject and HTML are both needed.' }));
     db.query(
@@ -668,6 +741,22 @@ async function adminFetch(req: Request): Promise<Response> {
     switch (action) {
       case 'update': {
         if (m.status !== 'draft') return redirect(`/mailings/${m.id}`);
+        if (m.source) {
+          const subject = (form.subject ?? '').trim() || m.subject;
+          const c = composedFromForm(form);
+          const problem = composeProblem(c);
+          if (problem)
+            return html(
+              mailingPage(
+                { ...m, subject, source: JSON.stringify(c) },
+                { ok: false, text: problem },
+              ),
+            );
+          db.query(
+            'UPDATE mailings SET subject = $subject, html = $html, source = $source WHERE id = $id',
+          ).run({ subject, html: composeEmail(subject, c), source: JSON.stringify(c), id: m.id });
+          return html(mailingPage(getMailing(m.id)!, { ok: true, text: 'Saved.' }));
+        }
         db.query('UPDATE mailings SET subject = $subject, html = $html WHERE id = $id').run({
           subject: (form.subject ?? m.subject).trim() || m.subject,
           html: form.html || m.html,

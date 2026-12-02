@@ -46,6 +46,11 @@ db.exec(`
   );
 `);
 
+// Mailings written as text keep their fields (JSON) in `source`, so they stay editable as text.
+const mailingColumns = db.query('PRAGMA table_info(mailings)').all() as { name: string }[];
+if (!mailingColumns.some((c) => c.name === 'source'))
+  db.exec('ALTER TABLE mailings ADD COLUMN source TEXT');
+
 export const now = () => new Date().toISOString();
 export const newToken = () => randomBytes(24).toString('base64url');
 
@@ -135,6 +140,8 @@ export type Mailing = {
   subject: string;
   html: string;
   status: 'draft' | 'sending' | 'sent' | 'stopped';
+  /** JSON of the compose fields for a mailing written as text; null for pasted HTML. */
+  source: string | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;

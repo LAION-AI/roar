@@ -157,6 +157,11 @@ const columns = [
   .news .label {
     margin-top: 0;
   }
+  /* Arriving from a #news link (the sticker on the home page): point at the email field. */
+  .news:target :global(input[type='email']) {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(245, 200, 76, 0.18);
+  }
   .news h2 {
     margin: 0;
     color: white;

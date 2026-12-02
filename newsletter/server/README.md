@@ -6,13 +6,21 @@ program with its data in one SQLite file, sending through LAION's own mail serve
 
 - **Sign-up with double opt-in.** The website form posts an address; the service emails a
   confirmation link; the address counts only after the person presses "Confirm" on that page.
-  Sign-up and confirmation times and IP addresses are stored as proof of consent.
+  Sign-up and confirmation times and IP addresses are stored as proof of consent. The form gets
+  its "Check your inbox" page at once; the confirmation email goes out in the background, with
+  two more tries (after 1 and 10 minutes) if the mail server fails. Failures are in the log.
 - **Unsubscribe** from a link in every mailing, including one-click unsubscribe in mail apps
   (`List-Unsubscribe` headers, RFC 8058). The template's footer link points to
   `{{UNSUBSCRIBE_URL}}`, which becomes each subscriber's own link; HTML without it gets a
   one-line footer with the link.
 - **Admin page** for the mail settings (including the password), a test email, the subscriber
   list (CSV export, unsubscribe, delete) and mailings (draft, preview, test, send, stop).
+- **Mailings written as text.** Under Mailings, write a subject and the text (optional: a label,
+  a headline, a button, the key dates table, the sign-off). The service puts it into
+  [`../roar-email-template.html`](../roar-email-template.html): header, key dates and footer
+  come from that file, which is built into the program, so redeploy after changing it. In the
+  text, a blank line starts a paragraph, `- ` lines make a list, `## ` a subheading, and
+  `**bold**`, `[text](https://…)` and plain links work. Pasting full HTML still works too.
 - **Sending** goes one email at a time at a set rate, so the mail host's limits are not hit.
   A mailing goes to everyone confirmed before it started, and can be stopped and resumed.
 
