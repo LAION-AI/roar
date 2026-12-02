@@ -148,6 +148,18 @@ const button = (label: string, url: string) =>
 
 const spacer = `<tr><td style="padding:0 0 30px 0;"></td></tr>`;
 
+/**
+ * Adds a one-line unsubscribe footer to a mailing whose HTML has no {{UNSUBSCRIBE_URL}} link of
+ * its own: just before </body>, or at the end of an HTML fragment.
+ */
+export function addUnsubscribeFooter(html: string, url: string) {
+  const footer = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" class="r-muted" style="padding:8px 12px 32px 12px;font-family:${sans};font-size:12px;line-height:19px;color:#536778;">
+You get this email because you signed up for ROAR news at roar.laion.ai. · <a class="r-link" href="${escapeHtml(url)}" style="color:#10283d;text-decoration:underline;">Unsubscribe</a>
+</td></tr></table>`;
+  const at = html.search(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i);
+  return at === -1 ? `${html}\n${footer}` : `${html.slice(0, at)}${footer}\n${html.slice(at)}`;
+}
+
 export function confirmationEmail(s: Settings, token: string): Omit<Message, 'to'> {
   const url = `${s.public_url}/confirm?t=${encodeURIComponent(token)}`;
   const html = shell(

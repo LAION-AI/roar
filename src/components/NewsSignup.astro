@@ -1,0 +1,105 @@
+---
+// Sign-up for ROAR news (newsletter/server), for a dark background. A plain form, no
+// JavaScript: it posts to the service, which emails a confirmation link and shows its own
+// "Check your inbox" page with a link back here.
+import { conference } from '../data/conference';
+import { newsUrl } from '../lib/url';
+
+interface Props {
+  /** Where the sign-up came from; stored with the subscriber. */
+  source: string;
+}
+const { source } = Astro.props;
+const id = `news-email-${source}`;
+---
+
+<form class="news-form" method="post" action={`${newsUrl}/subscribe`}>
+  <div class="row">
+    <label class="sr-only" for={id}>
+      Email address
+    </label>
+    <input
+      id={id}
+      type="email"
+      name="email"
+      required
+      autocomplete="email"
+      placeholder="Your email address"
+    />
+    <button class="button accent" type="submit">
+      Get updates
+    </button>
+  </div>
+  <input type="hidden" name="source" value={source} />
+  <div class="trap" aria-hidden="true">
+    <label>
+      Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off" />
+    </label>
+  </div>
+  <p class="fine">
+    We first send you a link to confirm. Every email has an unsubscribe link.{' '}
+    <a href={`${conference.laion}/privacy-policy`}>Privacy</a>
+  </p>
+</form>
+
+<style>
+  .news-form {
+    width: 100%;
+    max-width: 34rem;
+  }
+  .row {
+    display: flex;
+    gap: 0.5rem;
+  }
+  input[type='email'] {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.875rem;
+    padding: 0.65rem 1.15rem;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: white;
+    font: inherit;
+    font-size: 1rem;
+    line-height: 1.1;
+    transition: border-color 0.2s ease;
+  }
+  button {
+    font-family: inherit;
+    cursor: pointer;
+  }
+  input[type='email']::placeholder {
+    color: var(--on-dark-muted);
+  }
+  input[type='email']:focus {
+    border-color: var(--accent);
+  }
+  .fine {
+    margin: 0.75rem 0 0;
+    color: var(--on-dark-muted);
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+  .fine a {
+    color: inherit;
+  }
+  .fine a:hover {
+    color: white;
+  }
+  /* Hidden from view; the label stays for screen readers, the trap catches bots. */
+  .sr-only,
+  .trap {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @media (max-width: 480px) {
+    .row {
+      flex-direction: column;
+    }
+  }
+</style>

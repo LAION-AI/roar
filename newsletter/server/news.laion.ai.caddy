@@ -1,0 +1,27 @@
+# news.laion.ai: the public part of ROAR news, behind Cloudflare's proxy.
+# On bude: copy to /etc/caddy/news.laion.ai.caddy and add "import news.laion.ai.caddy" at the end
+# of /etc/caddy/Caddyfile. See README.md, "Going public".
+news.laion.ai {
+	# Caddy gets the Let's Encrypt certificate itself. Through Cloudflare's proxy only the HTTP
+	# check on port 80 can reach bude (the TLS-ALPN one cannot), so skip the TLS-ALPN check.
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+
+	# Only Cloudflare may connect, so nobody gets around its DDoS protection.
+	# Ranges from https://www.cloudflare.com/ips/ (December 2026); they change rarely.
+	@notCloudflare not remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+
+	@public path /subscribe /confirm /unsubscribe /health
+
+	route {
+		abort @notCloudflare
+		reverse_proxy @public 127.0.0.1:8796 {
+			# The visitor's address, for the sign-up limits and the proof of consent.
+			header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+		}
+		redir https://roar.laion.ai/ 302
+	}
+}

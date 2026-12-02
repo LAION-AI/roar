@@ -14,6 +14,8 @@ export const conference = {
   deadline: '11 June 2027',
   deadlineDate: '2027-06-11',
   contact: 'roar@laion.ai',
+  /** ROAR news, the email sign-up service in newsletter/server. */
+  news: 'https://news.laion.ai',
   repo: 'https://github.com/LAION-AI/roar',
   discord: 'https://discord.com/invite/eq3cAMZtCC',
   laion: 'https://laion.ai',

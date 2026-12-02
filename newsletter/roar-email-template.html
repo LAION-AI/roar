@@ -5,8 +5,9 @@
   How to use it:
   - Copy this file for each mailing and change the text between the "EDIT" comments.
   - Paste it into a new mailing in the ROAR news admin (newsletter/server).
-  - Keep the unsubscribe link in the footer as it is: the service puts each
-    subscriber's own link there, and refuses to send a mailing without it.
+  - Keep the Unsubscribe link in the footer as it is: the service puts each
+    subscriber's own link there. (HTML without that link gets a one-line footer
+    with an Unsubscribe link added below it.)
   - Images must be absolute https URLs; the icon is served from roar.laion.ai.
 
   How dark mode works:
@@ -612,13 +613,7 @@
                         color: #536778;
                       "
                     >
-                      You get this email because you signed up for ROAR news at roar.laion.ai.
-                      <a
-                        class="r-link"
-                        href="{{UNSUBSCRIBE_URL}}"
-                        style="color: #10283d; text-decoration: underline"
-                        >Unsubscribe</a
-                      ><br />
+                      You get this email because you signed up for ROAR news at roar.laion.ai.<br />
                       LAION e.V. ·
                       <a
                         class="r-link"
@@ -639,6 +634,13 @@
                         href="https://laion.ai/privacy-policy"
                         style="color: #10283d; text-decoration: underline"
                         >Privacy</a
+                      >
+                      ·
+                      <a
+                        class="r-link"
+                        href="{{UNSUBSCRIBE_URL}}"
+                        style="color: #10283d; text-decoration: underline"
+                        >Unsubscribe</a
                       >
                     </td>
                   </tr>

@@ -3,7 +3,7 @@ import '../styles/global.css';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import { conference } from '../data/conference';
-import { href } from '../lib/url';
+import { href, newsUrl } from '../lib/url';
 
 interface Props {
   title?: string;
@@ -53,7 +53,8 @@ const eventJson = JSON.stringify(event).replace(/</g, '\\u003c');
 
 // GitHub Pages cannot send headers, so the policy ships as a meta tag. Pages run no
 // JavaScript unless they opt in with `scripts`, and then only bundled files from this origin
-// (no inline or third-party scripts). Dev builds skip it because Vite injects its client script.
+// (no inline or third-party scripts). Forms may only post to the ROAR news sign-up service.
+// Dev builds skip it because Vite injects its client script.
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -62,7 +63,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' https: data:",
   "font-src 'self' data:",
-  "form-action 'none'",
+  `form-action ${new URL(newsUrl).origin}`,
   'upgrade-insecure-requests',
 ].join('; ');
 ---

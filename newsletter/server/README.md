@@ -8,7 +8,9 @@ program with its data in one SQLite file, sending through LAION's own mail serve
   confirmation link; the address counts only after the person presses "Confirm" on that page.
   Sign-up and confirmation times and IP addresses are stored as proof of consent.
 - **Unsubscribe** from a link in every mailing, including one-click unsubscribe in mail apps
-  (`List-Unsubscribe` headers, RFC 8058).
+  (`List-Unsubscribe` headers, RFC 8058). The template's footer link points to
+  `{{UNSUBSCRIBE_URL}}`, which becomes each subscriber's own link; HTML without it gets a
+  one-line footer with the link.
 - **Admin page** for the mail settings (including the password), a test email, the subscriber
   list (CSV export, unsubscribe, delete) and mailings (draft, preview, test, send, stop).
 - **Sending** goes one email at a time at a set rate, so the mail host's limits are not hit.
@@ -58,33 +60,48 @@ below that limit (default 10, which is 600 an hour).
 The confirmation and unsubscribe links point to the public address set on the admin page
 (default `https://news.laion.ai`). Until that address works, do not put the form on the website.
 
-1. DNS for laion.ai: an A and an AAAA record for `news.laion.ai` pointing to bude's public
-   addresses (`hostname -I` on bude).
-2. Caddy on bude (`/etc/caddy/Caddyfile`), then `systemctl reload caddy`:
+`news.laion.ai` goes through Cloudflare's proxy (for its DDoS protection) to the Caddy that
+already runs on bude for the bud-e.ai sites. No Docker and no second web server. (roar.laion.ai
+itself cannot do this: GitHub Pages only serves files.)
 
-   ```
-   news.laion.ai {
-   	@public path /subscribe /confirm /unsubscribe /health
-   	handle @public {
-   		reverse_proxy 127.0.0.1:8796
-   	}
-   	handle {
-   		redir https://roar.laion.ai/ 302
-   	}
-   }
+```
+visitor ──https──> Cloudflare ──https──> Caddy on bude ──> 127.0.0.1:8796
+```
+
+1. **DNS in Cloudflare** (laion.ai → DNS): an A record and an AAAA record named `news`, with
+   bude's public addresses (`hostname -I` on bude), proxy status **Proxied** (orange cloud).
+2. **SSL mode in Cloudflare** (SSL/TLS → Overview). With **Full** or **Full (strict)** there is
+   nothing to do. With **Flexible**, add a Configuration Rule (Rules → Configuration Rules) for
+   hostname equals `news.laion.ai` that sets SSL to **Full (strict)**; otherwise the page
+   redirects in a loop.
+3. **Caddy on bude.** Copy [`news.laion.ai.caddy`](news.laion.ai.caddy) to `/etc/caddy/`, add
+   `import news.laion.ai.caddy` at the end of `/etc/caddy/Caddyfile`, then:
+
+   ```sh
+   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy
    ```
 
-3. The form on roar.laion.ai is a plain HTML form; it needs no JavaScript:
+   Caddy gets a Let's Encrypt certificate for news.laion.ai on its own and renews it, as for the
+   bud-e.ai sites. Let's Encrypt checks over plain `http://` on port 80, which Cloudflare passes
+   through to bude as long as "Always Use HTTPS" stays off for news.laion.ai (it is off for
+   laion.ai; Caddy itself sends visitors from `http://` to `https://`).
 
-   ```html
-   <form method="post" action="https://news.laion.ai/subscribe">
-     <input type="email" name="email" required />
-     <input type="hidden" name="source" value="homepage" />
-     <!-- Honeypot: hidden with CSS, left empty by people, filled by bots. -->
-     <input class="visually-hidden" type="text" name="website" tabindex="-1" autocomplete="off" />
-     <button type="submit">Get updates</button>
-   </form>
-   ```
+   The config drops every connection that does not come from Cloudflare (so nobody can get
+   around the proxy by using bude's address), passes `/subscribe`, `/confirm`, `/unsubscribe`
+   and `/health` to the service, and sends everything else to roar.laion.ai. Cloudflare passes
+   the visitor's address in `CF-Connecting-IP`; Caddy hands it on as `X-Real-IP`, which the
+   service uses for its limits and the proof of consent. Cloudflare's address ranges are in that
+   file; compare them with <https://www.cloudflare.com/ips/> about once a year.
+
+4. **Check:** `curl https://news.laion.ai/health` answers `ok`; a request straight to bude's
+   address with `--resolve news.laion.ai:443:<bude's address>` gets no answer.
+5. **The form on roar.laion.ai** is in the footer of every page
+   ([`src/components/NewsSignup.astro`](../../src/components/NewsSignup.astro)). It is a plain
+   HTML form with no JavaScript: it posts `email`, `source` and the empty bot trap `website` to
+   `https://news.laion.ai/subscribe`, and the service shows its own "Check your inbox" page with
+   a link back. The site's Content-Security-Policy allows forms to post only there
+   (`form-action`, in `src/layouts/BaseLayout.astro`). For a local test, run the site with
+   `PUBLIC_NEWS_URL=http://127.0.0.1:8796`.
 
    With `Accept: application/json` the service answers `{"ok": true}` instead of a page.
 

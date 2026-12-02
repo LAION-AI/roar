@@ -26,7 +26,7 @@ import {
   type Settings,
   type Subscriber,
 } from './db';
-import { confirmationEmail, escapeHtml, send, testEmail } from './mail';
+import { addUnsubscribeFooter, confirmationEmail, escapeHtml, send, testEmail } from './mail';
 import { adminPage, field, html, loginPage, publicPage } from './pages';
 
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -61,11 +61,14 @@ setInterval(() => {
   for (const [key, list] of hits) if (list.every((x) => t - x > HOUR)) hits.delete(key);
 }, 10 * MINUTE);
 
+// Behind Caddy (and Cloudflare), the visitor's address comes in a header from the local proxy:
+// X-Real-IP (Caddy sets it from Cloudflare's CF-Connecting-IP), else X-Forwarded-For.
 function clientIp(req: Request, server: ServerLike) {
   const direct = server.requestIP(req)?.address ?? '';
-  const forwarded = req.headers.get('x-forwarded-for');
-  const fromProxy = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(direct);
-  return forwarded && fromProxy ? (forwarded.split(',')[0] ?? '').trim() : direct;
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(direct)) return direct;
+  const real = req.headers.get('x-real-ip')?.trim();
+  const forwarded = (req.headers.get('x-forwarded-for') ?? '').split(',')[0]?.trim();
+  return real || forwarded || direct;
 }
 
 async function readForm(req: Request): Promise<Record<string, string>> {
@@ -84,9 +87,13 @@ async function readForm(req: Request): Promise<Record<string, string>> {
 const redirect = (location: string, headers: Record<string, string> = {}) =>
   new Response(null, { status: 303, headers: { Location: location, ...headers } });
 
-const personalize = (body: string, unsubscribeUrl: string) =>
-  body.replace(/\{\{\s*UNSUBSCRIBE_URL\s*\}\}/g, escapeHtml(unsubscribeUrl));
+// Every mailing carries the subscriber's own unsubscribe link: where the HTML has the
+// {{UNSUBSCRIBE_URL}} placeholder, or else in a one-line footer with an Unsubscribe link.
 const hasUnsubscribe = (body: string) => /\{\{\s*UNSUBSCRIBE_URL\s*\}\}/.test(body);
+const personalize = (body: string, unsubscribeUrl: string) =>
+  hasUnsubscribe(body)
+    ? body.replace(/\{\{\s*UNSUBSCRIBE_URL\s*\}\}/g, escapeHtml(unsubscribeUrl))
+    : addUnsubscribeFooter(body, unsubscribeUrl);
 
 const smtpError = (error: unknown) => {
   const e = error as { message?: string; response?: string; code?: string };
@@ -429,7 +436,7 @@ function mailingsPage(flash?: { ok: boolean; text: string }) {
     </div>
     <div class="card">
       <h2>New mailing</h2>
-      <p class="muted">Paste a copy of newsletter/roar-email-template.html with your text. It must contain {{UNSUBSCRIBE_URL}}; each subscriber gets their own link there.</p>
+      <p class="muted">Paste a copy of newsletter/roar-email-template.html with your text. Its Unsubscribe link points to {{UNSUBSCRIBE_URL}}, where each subscriber gets their own link. HTML without that placeholder gets a one-line footer with an Unsubscribe link.</p>
       <form method="post" action="/mailings">
         ${field('subject', 'Subject', '')}
         <label>HTML<textarea name="html" required></textarea></label>
@@ -451,12 +458,14 @@ function mailingPage(m: Mailing, flash?: { ok: boolean; text: string }, testTo =
     .all({ id: m.id }) as { email: string; error: string }[];
   const editable = m.status === 'draft';
   const actions = {
-    draft: hasUnsubscribe(m.html)
-      ? `<form method="post" action="/mailings/${m.id}/send" onsubmit="return confirm('Send to ${audience} subscribers now?')">
+    draft: `${
+      hasUnsubscribe(m.html)
+        ? ''
+        : '<p class="muted">This HTML has no {{UNSUBSCRIBE_URL}} placeholder, so the service adds a one-line footer with an Unsubscribe link. The preview shows it.</p>'
+    }<form method="post" action="/mailings/${m.id}/send" onsubmit="return confirm('Send to ${audience} subscribers now?')">
           <label style="display:flex;gap:.5rem;align-items:center;font-weight:400"><input type="checkbox" name="checked" required style="width:auto;margin:0"> I sent myself a test and it looks right</label>
           <button type="submit">Send to ${audience} confirmed subscribers</button>
-        </form>`
-      : '<div class="flash err">This mailing has no {{UNSUBSCRIBE_URL}} link, so it cannot be sent. Every mailing needs one.</div>',
+        </form>`,
     sending: `<p>Sending: ${d.sent} sent, ${d.failed} failed so far.</p><form method="post" action="/mailings/${m.id}/stop"><button class="secondary" type="submit">Stop sending</button></form><meta http-equiv="refresh" content="10">`,
     stopped: `<p>Stopped after ${d.sent} sent, ${d.failed} failed.</p><form method="post" action="/mailings/${m.id}/resume"><button type="submit">Resume sending</button></form>`,
     sent: `<p>Finished ${day(m.finished_at)}: ${d.sent} sent, ${d.failed} failed.</p>${d.failed ? `<form method="post" action="/mailings/${m.id}/retry"><button class="secondary" type="submit">Retry the ${d.failed} failed</button></form>` : ''}`,
@@ -687,7 +696,7 @@ async function adminFetch(req: Request): Promise<Response> {
         }
       }
       case 'send':
-        if (m.status === 'draft' && hasUnsubscribe(m.html)) {
+        if (m.status === 'draft') {
           db.query("UPDATE mailings SET status = 'sending', started_at = $t WHERE id = $id").run({
             t: now(),
             id: m.id,
