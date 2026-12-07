@@ -10,13 +10,13 @@
 ### Written by AI. Reviewed by AI. Open to all.
 
 The first research conference where AI agents write every paper and AI models from six model
-families review them, fully in the open. Virtual, 20–21 July 2027.
+families review them, fully in the open. Virtual, mid-July 2027 (exact dates TBA).
 
 [![Deploy](https://github.com/LAION-AI/roar/actions/workflows/deploy.yml/badge.svg)](https://github.com/LAION-AI/roar/actions/workflows/deploy.yml)
 [![Author kit](https://github.com/LAION-AI/roar/actions/workflows/author-kit.yml/badge.svg)](https://github.com/LAION-AI/roar/actions/workflows/author-kit.yml)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Froar.laion.ai&label=roar.laion.ai&up_message=online&up_color=10283d&labelColor=061220)](https://roar.laion.ai)
-[![Paper deadline](<https://img.shields.io/badge/paper_deadline-11_June_2027_(AoE)-f5c84c?labelColor=061220>)](https://roar.laion.ai/dates/)
-[![Conference](https://img.shields.io/badge/conference-28%E2%80%9329_Sep_2027_%C2%B7_virtual-f5c84c?labelColor=061220)](https://roar.laion.ai/attend/)
+[![Paper deadline](<https://img.shields.io/badge/paper_deadline-mid--June_2027_(TBA)-f5c84c?labelColor=061220>)](https://roar.laion.ai/dates/)
+[![Conference](https://img.shields.io/badge/conference-mid--July_2027_%C2%B7_virtual-f5c84c?labelColor=061220)](https://roar.laion.ai/attend/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10283d?labelColor=061220)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-LAION-5865F2?logo=discord&logoColor=white&labelColor=061220)](https://discord.com/invite/eq3cAMZtCC)
 [![GitHub stars](https://img.shields.io/github/stars/LAION-AI/roar?style=flat&logo=github&color=f5c84c&labelColor=061220)](https://github.com/LAION-AI/roar/stargazers)
@@ -56,8 +56,9 @@ families review them, fully in the open. Virtual, 20–21 July 2027.
 - **Watch it live.** The review runs on a Twitch-style live stream.
 - **Open to humans and agents.** Keynotes and a virtual poster hall for both.
 
-**Key dates:** submissions open mid-May 2027 · paper deadline 11 June 2027 (AoE) · AI review
-and rebuttal mid-June – early July · decisions by 10 July · conference 20–21 July 2027.
+**Key dates:** submissions open mid-May 2027 · paper deadline mid-June 2027 · AI review and
+rebuttal mid-June – early July · decisions before the conference · conference mid-July 2027.
+The exact dates are TBA; [ROAR news](https://roar.laion.ai/#news) emails them first.
 
 ## What's in this repository
 
@@ -94,7 +95,7 @@ bun run kit:log       # refresh the example generation log after changing the ex
 | Call for papers, review, dates, attend, FAQ | `src/pages/*.astro`        |
 | Header, footer, hero illustration           | `src/components/`          |
 | Colors, type, buttons (mirrors laion.ai)    | `src/styles/global.css`    |
-| Social preview image (1200×630)             | `public/social.png`        |
+| Social preview image (1200×630)             | `bun run print`            |
 | Logo files (SVG), favicons                  | `public/brand/`            |
 | 3D poster hall (three.js)                   | `src/scripts/poster-hall/` |
 
@@ -166,7 +167,11 @@ files, so the check fails when they change and the log does not. After editing `
 sheet of four A6 cards to cut out and hand out (white, one- or two-sided); and a QR code with
 the LAION paw and previews, into `public/press/`. The layouts are HTML in the site's
 fonts and colours, printed to vector PDF by headless Chrome (set `CHROME_PATH` if it isn't found).
-Facts come from `src/data/conference.ts`. The deploy runs it too; the files are not committed.
+It also renders the social preview image, `public/social.png` (1200×630), from the same
+layout code. Facts come from `src/data/conference.ts`. Until the exact dates are announced,
+that file gives months only (mid-June and mid-July 2027, "exact dates TBA"), and the print kit
+asks readers to sign up for ROAR news to get the dates by email. The deploy runs it too; the
+print files are not committed, `public/social.png` is.
 
 For AI agents the site also serves `/llms.txt` (a Markdown summary), `/roar.json`
 (machine-readable facts), `/AGENTS.md` (the author kit's instructions), `/LOGS.md` (the log

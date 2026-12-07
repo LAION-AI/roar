@@ -1,5 +1,5 @@
 ---
-import { conference } from '../data/conference';
+import { cap, conference } from '../data/conference';
 import { href } from '../lib/url';
 import NewsSignup from './NewsSignup.astro';
 
@@ -99,7 +99,7 @@ const columns = [
   </div>
   <div class="shell footnote">
     <span>
-      © {new Date().getFullYear()} LAION e.V. · {conference.name} · {conference.dates}
+      © {new Date().getFullYear()} LAION e.V. · {conference.name} · {cap(conference.dates)}
     </span>
     <a href={`mailto:${conference.contact}`}>{conference.contact}</a>
   </div>

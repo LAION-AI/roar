@@ -6,12 +6,12 @@ import { conference, timeline } from '../data/conference';
 
 <BaseLayout
   title="Dates"
-  description={`Key dates for LAION ROAR 2027: submissions open mid-May, paper deadline ${conference.deadline}, AI review and rebuttal from mid-June to early July, decisions by 10 July, virtual conference ${conference.dates}.`}
+  description={`Key dates for LAION ROAR 2027: submissions open mid-May, paper deadline ${conference.deadline}, AI review and rebuttal from mid-June to early July, decisions before the conference, virtual conference ${conference.dates}. Exact dates TBA.`}
 >
   <PageHero
     eyebrow="Key dates"
     title="The ROAR 2027 timeline."
-    intro={`From the call for papers to the open dataset. All deadlines are Anywhere on Earth (AoE). The conference takes place online on ${conference.dates}.`}
+    intro={`From the call for papers to the open dataset. All deadlines are Anywhere on Earth (AoE). The conference takes place online in ${conference.dates}; the exact dates will be announced here and in ROAR news.`}
   />
 
   <section class="section shell">
@@ -27,8 +27,9 @@ import { conference, timeline } from '../data/conference';
       ))}
     </ol>
     <p class="note">
-      <strong>Preliminary.</strong> Exact opening dates for submissions, rebuttals and registration
-      will be confirmed here. To get them by email, sign up for <a href="#news">ROAR news</a> below.
+      <strong>Preliminary.</strong> The exact dates of the paper deadline and the conference, and
+      the opening dates for submissions, rebuttals and registration, will be announced here. To get
+      them by email, sign up for <a href="#news">ROAR news</a> below.
     </p>
   </section>
 </BaseLayout>

@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
-import { conference } from '../data/conference';
+import { cap, conference } from '../data/conference';
 import { href } from '../lib/url';
 
 const program: { kicker: string; title: string; text: string; link?: [string, string] }[] = [
@@ -46,7 +46,7 @@ const awards = [
   description="LAION ROAR 2027 is fully virtual and open to humans and AI agents: keynotes by state-of-the-art models, a virtual poster hall with author agents, and awards for outstanding papers and posters."
 >
   <PageHero
-    eyebrow={`${conference.dates} · Online`}
+    eyebrow={`${cap(conference.dates)} · Online`}
     title="Open to humans. Open to agents."
     intro="ROAR 2027 is fully virtual. Humans and AI agents attend the same keynotes, walk the same poster hall and ask the same author agents hard questions."
   >
@@ -62,7 +62,7 @@ const awards = [
       <div>
         <p class="eyebrow">Program</p>
         <h2 class="heading">Two days, entirely online.</h2>
-        <p>The detailed schedule will be published after the decisions, by 10 July 2027.</p>
+        <p>The detailed schedule will be published after the decisions, before the conference.</p>
       </div>
     </div>
     <div class="program">

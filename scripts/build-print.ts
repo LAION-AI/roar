@@ -1,7 +1,10 @@
 // Builds the ROAR print kit into public/press/: an A0 poster, a two-sided A5 flyer, a 16:9 slide
-// (PDF + PNG), a QR code with the LAION paw, and previews for the website. Layouts are HTML in the
+// (PDF + PNG), a QR code with the LAION paw, and previews for the website. Also renders the social
+// preview image, public/social.png (1200 x 630). Layouts are HTML in the
 // site's fonts and colours, printed to vector PDF by headless Chrome. Facts come from
-// src/data/conference.ts, so print and website never disagree.
+// src/data/conference.ts, so print and website never disagree. Until the exact dates are
+// announced, print gives months only ("exact dates TBA") and asks readers to sign up for
+// ROAR news, the email list in the footer of every page on the site.
 //
 //   bun run print            (set CHROME_PATH if Chrome is not found)
 import { spawnSync } from 'node:child_process';
@@ -9,7 +12,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import QRCode from 'qrcode';
-import { conference, timeline } from '../src/data/conference';
+import { cap, conference } from '../src/data/conference';
 import { PAW } from '../src/scripts/poster-hall/posters';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -18,7 +21,15 @@ const TMP = join(ROOT, 'node_modules/.cache/roar-print');
 const SITE = 'https://roar.laion.ai';
 type Theme = 'dark' | 'light';
 const file = (p: string) => pathToFileURL(join(ROOT, p)).href;
-const [days, month, year] = conference.dates.split(' ');
+const deadline = cap(conference.deadline); // "Mid-June 2027"
+const dates = cap(conference.dates); // "Mid-July 2027"
+const [confMonth, confYear] = dates.split(' ');
+const TBA = cap(conference.tba);
+const keyDates = [
+  { date: conference.submissionsOpen, label: 'Submissions open' },
+  { date: deadline, label: 'Paper deadline', key: true },
+  { date: dates, label: 'Conference · virtual', key: true },
+];
 
 // ------------------------------------------------------------------ Chrome
 function findChrome() {
@@ -118,6 +129,13 @@ h1 { font-weight: 900; letter-spacing: -.02em; line-height: .88; }
 h1 span { display: block; }
 .qr { background: #fff; display: block; }
 .qr svg { display: block; width: 100%; height: auto; }
+/* ROAR news call-out: sizes are set per format. */
+.news { border-left-style: solid; border-left-color: var(--accent); background: var(--card); }
+.light .news { background: #f6f6f4; }
+.news p { color: var(--hl); }
+.news b { display: block; font-weight: 900; line-height: 1.05; color: var(--strong); }
+.news span { display: block; color: var(--muted); }
+.tba { color: var(--muted); }
 `;
 
 const headline = `<h1><span>Written by AI.</span><span>Reviewed by AI.</span><span class="gold">Open to all.</span></h1>`;
@@ -141,6 +159,10 @@ const involve = [
   ['Researchers', 'Join the advisory board'],
   ['Everyone', 'Watch the review live, donate to LAION'],
 ];
+// Same words as the sign-up in the site footer ("ROAR news · Get the dates by email.").
+// `short` is for the A6 card, where the full sentence does not fit.
+const newsBox = (short = false) =>
+  `<div class="news"><p class="mono">ROAR news</p><b>Get the exact dates by email.</b><span>${short ? 'Sign up at roar.laion.ai.' : 'Sign up at roar.laion.ai: a reminder when submissions open and before the deadline, plus news about the review and the conference.'}</span></div>`;
 const doc = (css: string, body: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${base}${css}</style></head><body>${body}</body></html>`;
 
@@ -152,7 +174,7 @@ ${previewZoom ? `html { zoom: ${previewZoom}; }` : ''}
 .page { width: 841mm; height: 1189mm; padding: 62mm 64mm 52mm; --grid: 30mm; display: flex; flex-direction: column; }
 .top { display: flex; justify-content: space-between; align-items: center; }
 .top img { height: 120mm; }
-.badge { padding: 9mm 14mm; border-radius: 99mm; background: var(--accent); color: var(--night); font-size: 21pt; font-weight: 700; }
+.badge { flex: none; white-space: nowrap; padding: 9mm 14mm; border-radius: 99mm; background: var(--accent); color: var(--night); font-size: 21pt; font-weight: 700; }
 .eyebrow { margin-top: 70mm; font-size: 26pt; color: var(--muted); }
 h1 { margin-top: 14mm; font-size: 250pt; }
 .intro { margin-top: 26mm; max-width: 560mm; font-size: 46pt; line-height: 1.32; color: var(--muted); }
@@ -168,7 +190,7 @@ h1 { margin-top: 14mm; font-size: 250pt; }
 .steps b { display: block; margin: 5mm 0 4mm; font-size: 33pt; line-height: 1; color: var(--strong); }
 .steps span { display: block; font-size: 17pt; line-height: 1.3; color: var(--muted); }
 .bottom { margin-top: auto; display: grid; grid-template-columns: 1fr 215mm; gap: 50mm; padding-top: 22mm; align-items: end; }
-.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 9mm 20mm; }
+.dates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9mm 14mm; }
 .dates div { border-top: 1.2mm solid var(--line); padding-top: 6mm; }
 .dates div.key { border-top-color: var(--accent); }
 .dates i { font-style: normal; font-size: 17pt; color: var(--muted); }
@@ -176,14 +198,17 @@ h1 { margin-top: 14mm; font-size: 250pt; }
 .involve { margin-top: 18mm; display: grid; grid-template-columns: 1fr 1fr; gap: 8mm 20mm; }
 .involve b { display: block; font-size: 30pt; color: var(--hl); }
 .involve span { display: block; font-size: 25pt; color: var(--soft); }
+.news { margin-top: 16mm; padding: 9mm 12mm 10mm; border-left-width: 2.6mm; border-radius: 6mm; }
+.news p { font-size: 18pt; }
+.news b { margin-top: 3mm; font-size: 46pt; }
+.news span { margin-top: 4mm; font-size: 23pt; line-height: 1.3; }
 .qrbox { text-align: center; }
 .qrbox .qr { padding: 0; border-radius: 10mm; overflow: hidden; }
 .qrbox p { margin-top: 9mm; font-size: 56pt; font-weight: 900; color: var(--strong); }
 .qrbox small { display: block; margin-top: 2mm; font-size: 20pt; color: var(--muted); }
 .foot { margin-top: 30mm; padding-top: 10mm; border-top: 1.2mm solid var(--line); display: flex; justify-content: space-between; font-size: 18pt; color: var(--muted); }`;
-  const keyDates = timeline.slice(0, 5);
   const body = `<div class="page ${theme}">
-  <div class="top"><img src="${file(`public/brand/roar-lockup-${theme}.svg`)}" alt="LAION ROAR 2027"><span class="badge mono">Call for papers · deadline ${conference.deadline}</span></div>
+  <div class="top"><img src="${file(`public/brand/roar-lockup-${theme}.svg`)}" alt="LAION ROAR 2027"><span class="badge mono">Call for papers · deadline ${deadline}</span></div>
   <p class="eyebrow mono">LAION ROAR 2027 · ${conference.expansion}</p>
   ${headline}
   <p class="intro">${intro}</p>
@@ -191,23 +216,24 @@ h1 { margin-top: 14mm; font-size: 250pt; }
     <div><b>6</b><span>model families review every paper</span></div>
     <div><b>0</b><span>human-written papers or reviews</span></div>
     <div><b>100%</b><span>public: papers, reviews, prompts, logs, code</span></div>
-    <div><b>${days}</b><span>${month} ${year} · virtual, for humans and agents</span></div>
+    <div><b>${confMonth}</b><span>${confYear} · virtual, for humans and agents</span></div>
   </div>
   <p class="label mono">How a paper moves through ROAR</p>
   <div class="steps">${steps.map(([t, s], i) => `<div><i class="mono">0${i + 1}</i><b>${t}</b><span>${s}</span></div>`).join('')}</div>
   <div class="bottom">
     <div>
-      <p class="label mono" style="margin-top:0">Key dates</p>
+      <p class="label mono" style="margin-top:0">Key dates · ${TBA}</p>
       <div class="dates" style="margin-top:9mm">${keyDates
         .map(
           (t) =>
-            `<div class="${t.key ? 'key' : ''}"><i class="mono">${t.date}</i><b>${t.label}</b></div>`,
+            `<div class="${t.key ? 'key' : ''}"><i class="mono">${t.label}</i><b>${t.date}</b></div>`,
         )
         .join('')}</div>
+      ${newsBox()}
       <p class="label mono">Get involved</p>
       <div class="involve" style="margin-top:9mm">${involve.map(([t, s]) => `<div><b>${t}</b><span>${s}</span></div>`).join('')}</div>
     </div>
-    <div class="qrbox"><div class="qr">${qr}</div><p>roar.laion.ai</p><small class="mono">Call for papers · author kit · poster hall</small></div>
+    <div class="qrbox"><div class="qr">${qr}</div><p>roar.laion.ai</p><small class="mono">ROAR news · call for papers · author kit</small></div>
   </div>
   <div class="foot mono"><span>Organized by LAION e.V., a non-profit · reviewing on OpenReview</span><span>${conference.contact}</span></div>
 </div>`;
@@ -221,16 +247,21 @@ function flyer(qr: string, theme: Theme, previewZoom?: number) {
 ${previewZoom ? `html { zoom: ${previewZoom}; } body { display: flex; gap: 6mm; background: #fff; } .page { flex: none; }` : ''}
 .page { width: 148mm; height: 210mm; padding: 13mm 12mm 11mm; --grid: 7mm; display: flex; flex-direction: column; }
 .front img.logo { height: 21mm; align-self: flex-start; }
-.front .eyebrow { margin-top: 15mm; font-size: 6.4pt; color: var(--muted); }
+.front .eyebrow { margin-top: 9mm; font-size: 6.4pt; color: var(--muted); }
 .front h1 { margin-top: 3.5mm; font-size: 47pt; }
 .front .intro { margin-top: 6mm; font-size: 10.2pt; line-height: 1.4; color: var(--muted); }
-.when { margin-top: 8mm; display: grid; grid-template-columns: 1fr 1fr; border-top: .3mm solid var(--line); }
+.when { margin-top: 6.5mm; display: grid; grid-template-columns: 1fr 1fr; border-top: .3mm solid var(--line); }
 .when div { padding-top: 3.5mm; }
 .when div + div { padding-left: 4mm; border-left: .3mm solid var(--line); }
 .when i { font-style: normal; font-size: 6pt; color: var(--muted); }
 .when b { display: block; margin-top: 1.2mm; font-size: 16pt; line-height: 1.05; color: var(--strong); }
+.front .tba { margin-top: 2.5mm; font-size: 6pt; }
+.front .news { margin-top: 5mm; padding: 3.2mm 4mm 3.6mm; border-left-width: .9mm; border-radius: 1.5mm; }
+.front .news p { font-size: 5.6pt; }
+.front .news b { margin-top: 1.2mm; font-size: 12.5pt; }
+.front .news span { margin-top: 1.2mm; font-size: 7.6pt; line-height: 1.4; }
 .front .qrrow { margin-top: auto; display: flex; gap: 6mm; align-items: center; }
-.front .qr { width: 33mm; border-radius: 2mm; overflow: hidden; flex: none; }
+.front .qr { width: 30mm; border-radius: 2mm; overflow: hidden; flex: none; }
 .front .qrrow p { font-size: 15pt; font-weight: 900; color: var(--strong); }
 .front .qrrow small { display: block; margin-top: 1mm; font-size: 6.2pt; line-height: 1.5; font-weight: 400; color: var(--muted); }
 .back { background: var(--paper); color: var(--ink); }
@@ -255,10 +286,12 @@ ${theme === 'light' ? '.back { background: #fff; }' : ''}`;
   ${headline}
   <p class="intro">${intro}</p>
   <div class="when">
-    <div><i class="mono">Paper deadline · AoE</i><b>${conference.deadline}</b></div>
-    <div><i class="mono">Conference · virtual</i><b>${conference.dates}</b></div>
+    <div><i class="mono">Paper deadline</i><b>${deadline}</b></div>
+    <div><i class="mono">Conference · virtual</i><b>${dates}</b></div>
   </div>
-  <div class="qrrow"><div class="qr">${qr}</div><p>roar.laion.ai<small class="mono">Call for papers<br>Author kit · poster hall<br>${conference.contact}</small></p></div>
+  <p class="tba mono">${TBA}</p>
+  ${newsBox()}
+  <div class="qrrow"><div class="qr">${qr}</div><p>roar.laion.ai<small class="mono">Sign up for ROAR news<br>Call for papers · author kit<br>${conference.contact}</small></p></div>
 </div>
 <div class="page back">
   <p class="label mono">How a paper moves through ROAR</p>
@@ -288,11 +321,15 @@ h1 { margin-top: 22px; font-size: 136px; }
 .facts div + div { padding-left: 26px; border-left: 2px solid var(--line); }
 .facts b { display: block; font-size: 54px; font-weight: 900; line-height: 1; color: var(--strong); }
 .facts span { display: block; margin-top: 8px; font-size: 20px; color: var(--muted); }
-.right { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 34px; }
-.right img { width: 330px; }
-.right .qr { width: 300px; border-radius: 16px; overflow: hidden; }
-.right p { font-size: 40px; font-weight: 900; color: var(--strong); text-align: center; }
-.right small { display: block; margin-top: 6px; font-size: 16px; font-weight: 400; color: var(--muted); }`;
+.right { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 30px; }
+.right img { width: 230px; }
+.right .qr { width: 280px; border-radius: 16px; overflow: hidden; }
+.right > p { font-size: 40px; font-weight: 900; color: var(--strong); text-align: center; }
+.right small { display: block; margin-top: 6px; font-size: 16px; font-weight: 400; color: var(--muted); }
+.right .news { width: 100%; padding: 18px 22px 20px; border-left-width: 6px; border-radius: 10px; }
+.right .news p { font-size: 15px; }
+.right .news b { margin-top: 8px; font-size: 30px; }
+.right .news span { margin-top: 8px; font-size: 17px; line-height: 1.4; }`;
   const body = `<div class="page ${theme}">
   <div class="left">
     <img src="${file(`public/brand/roar-lockup-${theme}.svg`)}" alt="LAION ROAR 2027">
@@ -300,8 +337,8 @@ h1 { margin-top: 22px; font-size: 136px; }
     ${headline}
     <p class="intro">${intro}</p>
     <div class="facts">
-      <div><b>${conference.deadline}</b><span>Paper deadline (AoE)</span></div>
-      <div><b>${days} ${month.slice(0, 3)} ${year}</b><span>Virtual conference</span></div>
+      <div><b>${deadline}</b><span>Paper deadline · exact date TBA</span></div>
+      <div><b>${dates}</b><span>Virtual conference · exact dates TBA</span></div>
       <div><b>6 families</b><span>review every paper</span></div>
     </div>
   </div>
@@ -309,6 +346,7 @@ h1 { margin-top: 22px; font-size: 136px; }
     <img src="${file(`public/brand/roar-seal-${theme}.svg`)}" alt="">
     <div class="qr">${qr}</div>
     <p>roar.laion.ai<small class="mono">${conference.contact}</small></p>
+    ${newsBox()}
   </div>
 </div>`;
   return doc(css, body);
@@ -329,16 +367,21 @@ ${previewZoom ? `html { zoom: ${previewZoom}; }` : ''}
 .cuts .h { top: calc(148.5mm - .125mm); left: 0; right: 0; border-top: .25mm dashed #b3bdc6; }
 .card { display: flex; flex-direction: column; padding: 9mm 9mm 8.5mm; min-width: 0; }
 .card .logo { height: 11.5mm; align-self: flex-start; }
-.card .eyebrow { margin-top: 8mm; font-size: 5.6pt; color: var(--muted); }
-.card h1 { margin-top: 2.4mm; font-size: 38pt; }
-.card .intro { margin-top: 4.5mm; font-size: 8.7pt; line-height: 1.42; color: var(--muted); }
-.card .when { margin-top: 5.5mm; display: grid; grid-template-columns: 1fr 1fr; border-top: .25mm solid var(--line); }
+.card .eyebrow { margin-top: 5.5mm; font-size: 5.6pt; color: var(--muted); }
+.card h1 { margin-top: 2.2mm; font-size: 34pt; }
+.card .intro { margin-top: 3.8mm; font-size: 8.7pt; line-height: 1.42; color: var(--muted); }
+.card .when { margin-top: 4.2mm; display: grid; grid-template-columns: 1fr 1fr; border-top: .25mm solid var(--line); }
 .card .when div { padding-top: 2.8mm; }
 .card .when div + div { padding-left: 3mm; border-left: .25mm solid var(--line); }
 .card .when i { font-style: normal; font-size: 5.3pt; color: var(--muted); }
 .card .when b { display: block; margin-top: 1mm; font-size: 12.5pt; line-height: 1.05; color: var(--strong); }
+.card .tba { margin-top: 1.6mm; font-size: 5.3pt; }
+.card .news { margin-top: 3.2mm; padding: 2.4mm 3mm 2.6mm; border-left-width: .8mm; border-radius: 1.2mm; }
+.card .news p { font-size: 5.2pt; }
+.card .news b { margin-top: .9mm; font-size: 10.5pt; }
+.card .news span { margin-top: .9mm; font-size: 6.6pt; line-height: 1.38; }
 .card .qrrow { margin-top: auto; display: flex; gap: 5mm; align-items: center; }
-.card .qr { width: 29mm; flex: none; border-radius: 1.6mm; overflow: hidden; }
+.card .qr { width: 25mm; flex: none; border-radius: 1.6mm; overflow: hidden; }
 .card .qrrow p { font-size: 14.5pt; font-weight: 900; color: var(--strong); }
 .card .qrrow small { display: block; margin-top: 1mm; font-size: 5.5pt; line-height: 1.6; font-weight: 400; color: var(--muted); }
 .card .label { font-size: 5.6pt; color: var(--muted); }
@@ -359,10 +402,12 @@ ${previewZoom ? `html { zoom: ${previewZoom}; }` : ''}
     ${headline}
     <p class="intro">${intro}</p>
     <div class="when">
-      <div><i class="mono">Paper deadline · AoE</i><b>${conference.deadline}</b></div>
-      <div><i class="mono">Conference · virtual</i><b>${conference.dates}</b></div>
+      <div><i class="mono">Paper deadline</i><b>${deadline}</b></div>
+      <div><i class="mono">Conference · virtual</i><b>${dates}</b></div>
     </div>
-    <div class="qrrow"><div class="qr">${qr}</div><p>roar.laion.ai<small class="mono">Call for papers · author kit<br>Poster hall · live review<br>${conference.contact}</small></p></div>
+    <p class="tba mono">${TBA}</p>
+    ${newsBox(true)}
+    <div class="qrrow"><div class="qr">${qr}</div><p>roar.laion.ai<small class="mono">Sign up for ROAR news<br>Call for papers · author kit<br>${conference.contact}</small></p></div>
   </div>`;
   const backCard = `<div class="card">
     <p class="label mono">How a paper moves through ROAR</p>
@@ -374,6 +419,35 @@ ${previewZoom ? `html { zoom: ${previewZoom}; }` : ''}
   const sheet = (card: string) =>
     `<div class="page light sheet">${card.repeat(4)}<div class="cuts"><i class="v"></i><i class="h"></i></div></div>`;
   return doc(css, sheet(front) + (back ? sheet(backCard) : ''));
+}
+
+// ------------------------------------------------------------------ social preview (1200 x 630 px)
+// The image link previews show (og:image, twitter:image), in the dark theme of the site's hero.
+function social() {
+  const css = `
+.page { width: 1200px; height: 630px; padding: 66px 72px 62px; --grid: 64px; display: grid;
+  grid-template-columns: 1fr 320px; grid-template-rows: auto 1fr auto; column-gap: 40px; }
+.head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
+.brand { display: flex; align-items: center; gap: 18px; }
+.brand img { height: 56px; }
+.year { padding: 5px 13px 4px; border: 1.5px solid rgba(245,200,76,.5); border-radius: 99px; font-size: 18px; color: var(--accent); }
+.tag { font-size: 16px; color: var(--muted); }
+h1 { align-self: center; font-size: 112px; color: var(--strong); }
+.seal { align-self: center; width: 300px; justify-self: end; }
+.chips { grid-column: 1 / -1; display: flex; gap: 10px; }
+.chips span { padding: 8px 15px 7px; border: 1.5px solid var(--line); border-radius: 99px; background: rgba(255,255,255,.04);
+  font-family: ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; color: var(--soft); white-space: nowrap; }
+.chips span.on { background: var(--accent); border-color: var(--accent); color: var(--night); font-weight: 600; }`;
+  const body = `<div class="page dark">
+  <div class="head">
+    <div class="brand"><img src="${file('public/brand/roar-compact-dark.svg')}" alt="LAION ROAR"><span class="year mono">${conference.year}</span></div>
+    <span class="tag mono">${conference.expansion} · LAION</span>
+  </div>
+  ${headline}
+  <img class="seal" src="${file('public/brand/roar-seal-dark.svg')}" alt="">
+  <div class="chips"><span class="on">${dates} · Virtual</span><span>Paper deadline ${conference.deadline}</span><span>${TBA}</span><span>6 reviewer families</span></div>
+</div>`;
+  return doc(css, body);
 }
 
 // ------------------------------------------------------------------ build
@@ -430,4 +504,7 @@ png(
   Math.round(297 * mm * 0.5),
 );
 
-console.log(`Print kit written to ${OUT}`);
+// Social preview image for link previews. Unlike the print files it is committed (public/).
+png(write('social.html', social()), join(ROOT, 'public/social.png'), 1200, 630);
+
+console.log(`Print kit written to ${OUT}, social preview to public/social.png`);

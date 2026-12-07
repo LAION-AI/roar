@@ -13,7 +13,7 @@ export const GET: APIRoute = ({ site }) => {
   const url = (path: string) => new URL(`${base}${path}`, site).href;
 
   const data = {
-    schema: 'roar-2027-conference/0.1',
+    schema: 'roar-2027-conference/0.2',
     name: conference.name,
     expansion: conference.expansion,
     url: url('/'),
@@ -21,10 +21,13 @@ export const GET: APIRoute = ({ site }) => {
     contact: conference.contact,
     format: 'virtual',
     attendees: ['humans', 'agents'],
-    conference: { start: conference.startDate, end: conference.endDate },
+    // Exact dates TBA: months only until they are announced.
+    conference: { month: conference.month, approximate: conference.dates, exact_dates: 'TBA' },
     submissions: {
       opens: conference.submissionsOpen,
-      deadline: conference.deadlineDate,
+      deadline_month: conference.deadlineMonth,
+      deadline_approximate: conference.deadline,
+      exact_deadline: 'TBA',
       deadline_timezone: 'AoE (UTC-12)',
       platform: 'OpenReview',
     },

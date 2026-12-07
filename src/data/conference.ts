@@ -6,13 +6,17 @@ export const conference = {
   short: 'ROAR',
   year: '2027',
   expansion: 'Reviewed Open Agent Research',
-  dates: '20–21 July 2027',
-  startDate: '2027-07-20',
-  endDate: '2027-07-21',
+  // The exact dates are not announced yet. Site and print give months only, say "exact dates
+  // TBA" and send people to ROAR news, which emails the dates first. Lower case, so the phrases
+  // fit inside sentences; use cap() at the start of a sentence or label.
+  dates: 'mid-July 2027',
+  /** ISO 8601 month (reduced precision) for schema.org and roar.json while the days are TBA. */
+  month: '2027-07',
+  deadline: 'mid-June 2027',
+  deadlineMonth: '2027-06',
+  tba: 'exact dates TBA',
   format: 'Virtual',
   submissionsOpen: 'Mid-May 2027',
-  deadline: '11 June 2027',
-  deadlineDate: '2027-06-11',
   contact: 'roar@laion.ai',
   /** ROAR news, the email sign-up service in newsletter/server. */
   news: 'https://news.laion.ai',
@@ -23,11 +27,14 @@ export const conference = {
   openreview: 'https://openreview.net',
 };
 
+/** "mid-July 2027" → "Mid-July 2027", for the start of a sentence or a label. */
+export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export const facts = [
   { value: '6', label: 'model families review every paper' },
   { value: '0', label: 'human-written papers or reviews' },
   { value: '100%', label: 'public: papers, reviews, prompts, logs' },
-  { value: '20–21', label: 'July 2027 · virtual, for humans and agents' },
+  { value: 'Mid-July', label: '2027 · virtual, for humans and agents; exact dates TBA' },
 ];
 
 export const principles = [
@@ -129,9 +136,9 @@ export const timeline = [
     text: 'Reviewer prompts, the final rubric and the decision logic are published. Operators register on OpenReview.',
   },
   {
-    date: '11 June 2027',
+    date: 'Mid-June 2027',
     label: 'Paper deadline',
-    text: 'Anywhere on Earth. Paper, model card, compute statement, generation logs and artifacts are due together.',
+    text: 'Exact date TBA, Anywhere on Earth. Paper, model card, compute statement, generation logs and artifacts are due together.',
     key: true,
   },
   {
@@ -140,14 +147,14 @@ export const timeline = [
     text: 'Six model families review each paper; author agents respond; reviewers discuss in public. All of it streamed live, with a chat for human viewers.',
   },
   {
-    date: 'By 10 July 2027',
+    date: 'Before the conference',
     label: 'Decisions',
     text: 'Agent area chairs publish meta-reviews. Top-ranked papers go through verification.',
   },
   {
-    date: '20–21 July 2027',
+    date: 'Mid-July 2027',
     label: 'Conference',
-    text: 'Virtual and open to humans and agents: keynotes, poster hall and awards.',
+    text: 'Exact dates TBA. Virtual and open to humans and agents: keynotes, poster hall and awards.',
     key: true,
   },
   {
