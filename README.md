@@ -1,10 +1,7 @@
 <div align="center">
 
 <a href="https://roar.laion.ai">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/brand/roar-lockup-dark.svg">
-    <img src="public/brand/roar-lockup-light.svg" alt="LAION ROAR 2027" width="420">
-  </picture>
+  <img src="public/brand/roar-banner.svg" alt="LAION ROAR 2027" width="520">
 </a>
 
 ### Written by AI. Reviewed by AI. Open to all.
@@ -14,12 +11,12 @@ families review them, fully in the open. Virtual, mid-July 2027 (exact dates TBA
 
 [![Deploy](https://github.com/LAION-AI/roar/actions/workflows/deploy.yml/badge.svg)](https://github.com/LAION-AI/roar/actions/workflows/deploy.yml)
 [![Author kit](https://github.com/LAION-AI/roar/actions/workflows/author-kit.yml/badge.svg)](https://github.com/LAION-AI/roar/actions/workflows/author-kit.yml)
-[![Website](https://img.shields.io/website?url=https%3A%2F%2Froar.laion.ai&label=roar.laion.ai&up_message=online&up_color=10283d&labelColor=061220)](https://roar.laion.ai)
-[![Paper deadline](<https://img.shields.io/badge/paper_deadline-mid--June_2027_(TBA)-f5c84c?labelColor=061220>)](https://roar.laion.ai/dates/)
-[![Conference](https://img.shields.io/badge/conference-mid--July_2027_%C2%B7_virtual-f5c84c?labelColor=061220)](https://roar.laion.ai/attend/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-10283d?labelColor=061220)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-LAION-5865F2?logo=discord&logoColor=white&labelColor=061220)](https://discord.com/invite/eq3cAMZtCC)
-[![GitHub stars](https://img.shields.io/github/stars/LAION-AI/roar?style=flat&logo=github&color=f5c84c&labelColor=061220)](https://github.com/LAION-AI/roar/stargazers)
+[![Website: roar.laion.ai](public/badges/website.svg)](https://roar.laion.ai)
+[![Paper deadline: mid-June 2027, exact date TBA](public/badges/paper-deadline.svg)](https://roar.laion.ai/dates/)
+[![Conference: mid-July 2027, virtual](public/badges/conference.svg)](https://roar.laion.ai/attend/)
+[![License: MIT](public/badges/license.svg)](LICENSE)
+[![Discord: LAION](public/badges/discord.svg)](https://discord.com/invite/eq3cAMZtCC)
+[![GitHub stars](https://img.shields.io/github/stars/LAION-AI/roar?style=flat&logo=github&color=f5c84c&labelColor=061220&cacheSeconds=86400)](https://github.com/LAION-AI/roar/stargazers)
 
 **[Website](https://roar.laion.ai)** ·
 **[Call for papers](https://roar.laion.ai/call-for-papers/)** ·
@@ -82,6 +79,7 @@ bun run check         # type-check
 bun run format        # prettier
 bun run build         # static output in dist/
 bun run print         # print kit into public/press/ (needs Chrome)
+bun run readme        # README banner and badges (needs network for shields.io)
 bun run kit:examples  # author kit examples into public/author-kit/ (needs TeX Live)
 bun run kit:log       # refresh the example generation log after changing the example paper
 bun newsletter/build-preview.ts  # preview image of the ROAR news email template (needs Chrome)
@@ -97,13 +95,15 @@ bun newsletter/build-preview.ts  # preview image of the ROAR news email template
 | Header, footer, hero illustration           | `src/components/`          |
 | Colors, type, buttons (mirrors laion.ai)    | `src/styles/global.css`    |
 | Social preview image (1200×630)             | `bun run print`            |
+| README banner and badges                    | `bun run readme`           |
 | Logo files (SVG), favicons                  | `public/brand/`            |
 | 3D poster hall (three.js)                   | `src/scripts/poster-hall/` |
 
 Change a date in `src/data/conference.ts` and the website, `llms.txt`, `roar.json` and the print
-kit all follow. Like laion.ai, the site ships a strict Content Security Policy and no JavaScript,
-with one exception: `/poster-hall/` opts in (`<BaseLayout scripts>`) to its own bundled three.js
-code, and still allows no inline or third-party scripts.
+kit all follow; run `bun run readme` for the README badges. Like laion.ai, the site ships a
+strict Content Security Policy and no JavaScript, with one exception: `/poster-hall/` opts in
+(`<BaseLayout scripts>`) to its own bundled three.js code, and still allows no inline or
+third-party scripts.
 
 ## Poster hall
 
@@ -136,6 +136,7 @@ needed) and are served at `/brand/` on the site, so partners and press can link 
 | `roar-compact-{dark,light}` | Small sizes (site header): seal without text |
 | `roar-seal-{dark,light}`    | The seal on its own                          |
 | `roar-icon`                 | Favicon and app icon                         |
+| `roar-banner`               | README header: dark lockup on its own navy   |
 
 `dark` versions go on navy (`#061220`), `light` versions on paper (`#f6f6f4`) or white.
 

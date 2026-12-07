@@ -10,8 +10,10 @@ on:
 permissions:
   contents: read
 
+# One deploy at a time. The group was "pages" until 2026-12-07, when a run stuck in "queued" on
+# GitHub's side (it could not be cancelled or deleted) held that group and blocked every deploy.
 concurrency:
-  group: pages
+  group: pages-deploy
   cancel-in-progress: false
 
 jobs:
