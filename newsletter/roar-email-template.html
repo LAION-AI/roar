@@ -9,6 +9,10 @@
     subscriber's own link there. (HTML without that link gets a one-line footer
     with an Unsubscribe link added below it.)
   - Images must be absolute https URLs; the icon is served from roar.laion.ai.
+  - The key dates are written here by hand. Until the exact dates are announced they
+    say months only and "exact dates TBA", like src/data/conference.ts. When the dates
+    change, change them here too, run `bun newsletter/build-preview.ts` and redeploy the
+    service (`bun run deploy` in newsletter/server): the template is built into it.
 
   How dark mode works:
   - Light is the default, written as inline styles so every client gets it.
@@ -33,7 +37,7 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
     <!-- EDIT: subject-like title -->
-    <title>LAION ROAR 2027: save the date</title>
+    <title>LAION ROAR 2027: coming in July</title>
     <!--[if mso]>
       <noscript>
         <xml>
@@ -256,7 +260,7 @@
                     letter-spacing: 0.08em;
                     text-transform: uppercase;
                   "
-                  >Save the date</span
+                  >Coming in July</span
                 >
               </td>
             </tr>
@@ -273,7 +277,8 @@
                     color: #061220;
                   "
                 >
-                  ROAR 2027 runs in mid-July, fully virtual.
+                  ROAR 2027 runs in <span style="white-space: nowrap">mid-July</span>, fully
+                  virtual.
                 </h1>
               </td>
             </tr>
@@ -425,7 +430,7 @@
                         color: #536778;
                       "
                     >
-                      <strong class="r-text" style="color: #061220">Paper deadline</strong>, Exact
+                      <strong class="r-text" style="color: #061220">Paper deadline</strong>, exact
                       date TBA, Anywhere on Earth. Paper, model card, compute statement and logs are
                       due together.
                     </td>

@@ -84,6 +84,7 @@ bun run build         # static output in dist/
 bun run print         # print kit into public/press/ (needs Chrome)
 bun run kit:examples  # author kit examples into public/author-kit/ (needs TeX Live)
 bun run kit:log       # refresh the example generation log after changing the example paper
+bun newsletter/build-preview.ts  # preview image of the ROAR news email template (needs Chrome)
 ```
 
 ## Edit content
