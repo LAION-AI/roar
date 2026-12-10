@@ -122,13 +122,17 @@ const stored = (row: Record<string, unknown> | null): StoredNotice | null =>
       } as StoredNotice)
     : null;
 
-export const noticesFor = (personId: number, limit = 10, unreadOnly = false) =>
+/** `except`: leave out notes of this kind (an admin looking at the area as a member). */
+export const noticesFor = (personId: number, limit = 10, unreadOnly = false, except?: Kind) =>
   (
     db
       .query(
-        `SELECT * FROM notices WHERE person_id = $id ${unreadOnly ? 'AND read_at IS NULL' : ''} ORDER BY id DESC LIMIT $limit`,
+        `SELECT * FROM notices WHERE person_id = $id ${unreadOnly ? 'AND read_at IS NULL' : ''} ${except ? 'AND kind != $except' : ''} ORDER BY id DESC LIMIT $limit`,
       )
-      .all({ id: personId, limit }) as Record<string, unknown>[]
+      .all(except ? { id: personId, limit, except } : { id: personId, limit }) as Record<
+      string,
+      unknown
+    >[]
   ).map((r) => stored(r)!);
 /** One of the person's own notes (nobody sees another person's). */
 export const noticeById = (personId: number, id: number) =>
@@ -137,11 +141,13 @@ export const noticeById = (personId: number, id: number) =>
       .query('SELECT * FROM notices WHERE person_id = $p AND id = $id')
       .get({ p: personId, id }) as Record<string, unknown> | null,
   );
-export const unreadCount = (personId: number) =>
+export const unreadCount = (personId: number, except?: Kind) =>
   (
     db
-      .query('SELECT count(*) AS n FROM notices WHERE person_id = $p AND read_at IS NULL')
-      .get({ p: personId }) as { n: number }
+      .query(
+        `SELECT count(*) AS n FROM notices WHERE person_id = $p AND read_at IS NULL ${except ? 'AND kind != $except' : ''}`,
+      )
+      .get(except ? { p: personId, except } : { p: personId }) as { n: number }
   ).n;
 /**
  * The note last pushed to the person, if that was in the last two minutes and it is still unread:
@@ -542,7 +548,14 @@ function pairTasks(before: Task[], after: Task[]) {
 export type Event = { to: string; notice: Notice };
 
 /** The notices that one change of TODO.md (by `author`) causes. */
-export function taskEvents(beforeText: string, afterText: string, author: string): Event[] {
+/** What a change of TODO.md (one commit, `commit`, by `author`) means for whom. */
+export function taskEvents(
+  beforeText: string,
+  afterText: string,
+  author: string,
+  commit = '',
+): Event[] {
+  const at = commit ? `:${commit.slice(0, 10)}` : ''; // being given a task twice is two notes
   const before = parseTasks(beforeText).tasks;
   const after = parseTasks(afterText).tasks;
   const pairs = pairTasks(before, after);
@@ -563,9 +576,23 @@ export function taskEvents(beforeText: string, afterText: string, author: string
             to: w,
             notice: {
               kind: 'tasks',
-              key: `assigned:${t.id}`,
+              key: `assigned:${t.id}${at}`,
               title: `${author} gives you a task`,
               body: `${t.text}${t.due ? ` · due ${day(t.due)}` : ''}`,
+              url,
+              task: t.id,
+            },
+          });
+    if (!t.done && old)
+      for (const w of old.who)
+        if (w !== author && !t.who.includes(w))
+          out.push({
+            to: w,
+            notice: {
+              kind: 'tasks',
+              key: `unassigned:${t.id}${at}`,
+              title: `${author} takes you off a task`,
+              body: `${t.text} · ${t.who.length ? `now: ${t.who.map((x) => `@${x}`).join(' ')}` : 'nobody is on it now'}`,
               url,
               task: t.id,
             },
@@ -676,6 +703,7 @@ async function scan() {
           fileAt(c.parent, 'TODO.md'),
           fileAt(c.hash, 'TODO.md'),
           c.author.toLowerCase(),
+          c.hash,
         ))
           await notifyName(e.to, e.notice);
     setState('seen_head', current);
@@ -707,7 +735,7 @@ const recentlyAssigned = (name: string, taskId: string, at: Date) =>
   !!db
     .query(
       `SELECT 1 FROM notices n JOIN people p ON p.id = n.person_id
-       WHERE p.username = $name AND n.key = $key AND n.created_at > $since`,
+       WHERE p.username = $name AND (n.key = $key OR n.key LIKE $key || ':%') AND n.created_at > $since`,
     )
     .get({
       name,

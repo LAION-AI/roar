@@ -13,8 +13,10 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
-import { createHash, randomBytes } from 'node:crypto';
-import { db, now } from './db';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { dataDir, db, now } from './db';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS people (
@@ -377,4 +379,61 @@ export async function finishLogin(
   });
   const person = personById(key.person_id);
   return person ? { person } : { error: 'This account no longer exists.' };
+}
+
+// ---- Agent links: a read-only briefing at /internal?token=…, for the person's own AI assistant ----
+// Off until the person makes one; "new link" replaces it, "turn off" removes it, and it ends with
+// the person (ON DELETE CASCADE, and only approved people). The token is an HMAC of a random nonce
+// with the key in DATA_DIR/agent-link-key, so the overview can show it again although only its
+// hash is stored.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS agent_links (
+    person_id INTEGER PRIMARY KEY REFERENCES people (id) ON DELETE CASCADE,
+    nonce TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    used_at TEXT
+  );
+`);
+const agentKeyFile = join(dataDir, 'agent-link-key');
+if (!existsSync(agentKeyFile))
+  writeFileSync(agentKeyFile, `${randomBytes(32).toString('base64url')}\n`, { mode: 0o600 });
+const agentKey = readFileSync(agentKeyFile, 'utf8').trim();
+const agentToken = (personId: number, nonce: string) =>
+  createHmac('sha256', agentKey).update(`agent:${personId}:${nonce}`).digest('base64url');
+
+export type AgentLink = { token: string; created_at: string; used_at: string | null };
+export function agentLink(personId: number): AgentLink | null {
+  const row = db
+    .query('SELECT nonce, created_at, used_at FROM agent_links WHERE person_id = $p')
+    .get({ p: personId }) as { nonce: string; created_at: string; used_at: string | null } | null;
+  return row
+    ? { token: agentToken(personId, row.nonce), created_at: row.created_at, used_at: row.used_at }
+    : null;
+}
+/** Make the person's agent link, or a new one (the old one stops working). */
+export function makeAgentLink(personId: number) {
+  const nonce = randomBytes(16).toString('base64url');
+  db.query(
+    `INSERT INTO agent_links (person_id, nonce, token_hash, created_at) VALUES ($p, $n, $h, $t)
+     ON CONFLICT (person_id) DO UPDATE SET nonce = $n, token_hash = $h, created_at = $t, used_at = NULL`,
+  ).run({ p: personId, n: nonce, h: hash(agentToken(personId, nonce)), t: now() });
+}
+export const endAgentLink = (personId: number) =>
+  db.query('DELETE FROM agent_links WHERE person_id = $p').run({ p: personId });
+/** The approved person an agent link belongs to (the use is noted), or null. */
+export function agentPerson(token: string): Person | null {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const person = db
+    .query(
+      `SELECT p.* FROM agent_links a JOIN people p ON p.id = a.person_id
+       WHERE a.token_hash = $h AND p.role != 'pending'`,
+    )
+    .get({ h: hash(token) }) as Person | null;
+  if (person)
+    db.query('UPDATE agent_links SET used_at = $t WHERE person_id = $p').run({
+      t: now(),
+      p: person.id,
+    });
+  return person;
 }

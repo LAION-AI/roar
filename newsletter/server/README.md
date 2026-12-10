@@ -151,7 +151,10 @@ fingerprint, face or screen lock.
 - **Asking for access.** On `/internal`, someone chooses a username, says who they are and
   creates a passkey. They can then sign in, but see only "waiting for approval".
 - **Approving.** Admins approve people on `/internal/people`, as members or as admins, and can
-  remove them. Members see everything else; only admins manage people.
+  remove them. Members see everything else; only admins manage people. "View as member" in the
+  header shows an admin the area as members see it (no People page, no access requests), with a
+  banner and "Back to admin view"; it is remembered on that device only (cookie `roar_view`) and
+  means nothing for members.
 - **The first admin** is approved on the admin page (SSH tunnel, see above): ask for access on
   `/internal`, then under "Internal area" press "Approve as admin". The same card is the way back
   in if no admin can sign in any more.
@@ -159,12 +162,29 @@ fingerprint, face or screen lock.
   conference timeline (from `src/data/conference.ts`, built into the program), the sign-up stats,
   HISTORY.md and every change to the workspace with its author.
 - **Tasks are TODO.md**, one line per task: `- [ ] What to do @name due:2027-01-31`, done:
-  `- [x] … done:2026-12-10`. `@name` is a username (`@claude` for Claude); `##` headings are
-  sections. On the page people tick tasks, take them ("I'll do it"), comment, set or move a
-  task's deadline with a date picker, add tasks, or edit the whole file.
+  `- [x] … done:2026-12-10`. `@name` is a username (`@claude` for Claude); an @ inside a word,
+  as in an email address, is plain text. Each person with access has a color of their own on the
+  page (in sign-up order); `##` headings are
+  sections. On the page people tick tasks, take them ("I'll do it") or step off their own ("Not me"), change who does a task (a
+  click on a name opens "Who does this?"), comment, set or move a task's deadline with a date
+  picker, add tasks, or edit the whole file.
 - **Comments** are indented lines under their task, written as `  - name, 2026-12-10: text`.
   Ticking a task asks "What happened?"; the answer (optional) becomes a comment, so the others
   know how it went. `@name` in a comment mentions that person.
+- **Agent link.** On the overview, each person can make a private link for their own AI assistant
+  and copy a ready text ("I am robert, … here is my briefing: <link> What should I do next?").
+  `https://news.laion.ai/internal?token=<43 characters>` answers without a sign-in, as plain
+  text: their unread notes, their open tasks with comments and deadlines, tasks nobody has
+  taken, everyone else's open tasks, what was done in the last 14 days and the timeline; nothing
+  about people asking for access. The link can do one thing more: put its person on an open task
+  (`&take=<task id>`) or take them off one (`&drop=<task id>`); the briefing lists these links
+  next to each task and asks the assistant to open them only when the person asks. Each is a
+  commit by the person, marked "(via agent link)", and the answer shows the new briefing. There
+  is no link until the person makes one; "New link" replaces it (the old one stops working),
+  "Turn off" removes it, and it ends when the person is removed. The overview shows when it was
+  last read. Only a hash of the token is stored; the token is an HMAC with the key in
+  `DATA_DIR/agent-link-key`, so it can be shown again. The log notes each use, without the
+  token.
 
 ### Notifications and the app
 
@@ -172,8 +192,8 @@ People see notes for them under "For you" on the overview, and can turn on push 
 device on `/internal/account`. They choose what they want to hear about:
 
 - a task is given to them (a new task with their `@name`, or their name added to one), someone
-  else finishes one of their tasks (with the "What happened?" note), or sets, moves or removes
-  its deadline;
+  else finishes one of their tasks (with the "What happened?" note), takes them off one, or sets,
+  moves or removes its deadline;
 - someone mentions them in a comment, or comments on one of their tasks;
 - their tasks are due: three days before, on the day, and once when overdue (between 8:00 and
   21:00 Berlin time);

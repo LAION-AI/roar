@@ -202,7 +202,9 @@ export type Task = {
 
 const TASK = /^(\s*)[-*] \[( |x|X)\]\s+(.*)$/;
 const DATE = /\b(due|done):(\d{4}-\d{2}-\d{2})\b/g;
-const WHO = /(^|\s)@([a-z0-9][a-z0-9._-]*)/gi;
+// `@name` at the start of a word is a username. An @ inside a word, as in an email address
+// (someone@example.org), is plain text: no mention, nobody on the task.
+const WHO = /(^|\s)@([a-z0-9][a-z0-9._-]*)(?![a-z0-9._-]*@)/gi;
 // A comment: an indented list item under a task that is not itself a task.
 const NOTE = /^(\s+)[-*]\s+(?!\[[ xX]\]\s)(.+)$/;
 const SIGNED = /^([a-z0-9][a-z0-9._-]{1,31}),\s*(\d{4}-\d{2}-\d{2}):\s*(.*)$/i;
@@ -351,6 +353,42 @@ export function setDue(text: string, line: number, expected: string, due: string
   return { text: lines.join('\n'), task: taskAt(lines, at)! };
 }
 
+/** A name as `@name` can carry it (see WHO): letters, digits, dots, dashes, underscores. */
+export const isName = (name: string) =>
+  /^[a-z0-9][a-z0-9._-]{0,31}$/.test(name) && !name.endsWith('.');
+
+/**
+ * Set who does the task: the `@names` that stay keep their place in the line, names taken off
+ * are removed, new ones go before the dates.
+ */
+export function setWho(text: string, line: number, expected: string, names: string[]) {
+  const lines = text.split('\n');
+  const at = locate(lines, line, expected);
+  if (at < 0) return { error: CHANGED };
+  const m = TASK.exec(lines[at] ?? '')!;
+  const want = [...new Set(names.map((n) => n.toLowerCase()))];
+  const kept = new Set<string>();
+  let body = (m[3] ?? '').replace(WHO, (all, before: string, name: string) => {
+    const n = name.replace(/[.]+$/, '').toLowerCase();
+    if (want.includes(n) && !kept.has(n)) {
+      kept.add(n);
+      return all;
+    }
+    return before;
+  });
+  body = body.replace(/\s{2,}/g, ' ').trim();
+  const add = want
+    .filter((n) => !kept.has(n))
+    .map((n) => `@${n}`)
+    .join(' ');
+  if (add) {
+    const dateAt = body.search(/\s(due|done):\d{4}/);
+    body = dateAt > 0 ? `${body.slice(0, dateAt)} ${add}${body.slice(dateAt)}` : `${body} ${add}`;
+  }
+  lines[at] = `${m[1]}- [${m[2]}] ${body}`;
+  return { text: lines.join('\n'), task: taskAt(lines, at)! };
+}
+
 /** A real calendar day as YYYY-MM-DD, within reason (2020–2099). */
 export const isDay = (value: string) =>
   /^20[2-9]\d-\d{2}-\d{2}$/.test(value) &&
@@ -368,6 +406,15 @@ export function assignTask(text: string, line: number, expected: string, name: s
       dateAt > 0 ? `${raw.slice(0, dateAt)} @${name}${raw.slice(dateAt)}` : `${raw} @${name}`;
   }
   return { text: lines.join('\n'), task: taskAt(lines, at)! };
+}
+
+/** Take `name` off the task; the others on it stay. */
+export function unassignTask(text: string, line: number, expected: string, name: string) {
+  const lines = text.split('\n');
+  const at = locate(lines, line, expected);
+  if (at < 0) return { error: CHANGED };
+  const who = taskAt(lines, at)!.who.filter((w) => w !== name.toLowerCase());
+  return setWho(text, at, expected, who);
 }
 
 /** Add a comment by `author` under the task. */
