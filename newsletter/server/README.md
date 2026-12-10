@@ -8,7 +8,8 @@ program with its data in one SQLite file, sending through LAION's own mail serve
   confirmation link; the address counts only after the person presses "Confirm" on that page.
   Sign-up and confirmation times and IP addresses are stored as proof of consent. The form gets
   its "Check your inbox" page at once; the confirmation email goes out in the background, with
-  two more tries (after 1 and 10 minutes) if the mail server fails. Failures are in the log.
+  two more tries (after 1 and 10 minutes) if the mail server fails. An address the mail server
+  refuses outright (it does not exist) is not tried again. Failures are in the log.
 - **Unsubscribe** from a link in every mailing, including one-click unsubscribe in mail apps
   (`List-Unsubscribe` headers, RFC 8058). The template's footer link points to
   `{{UNSUBSCRIBE_URL}}`, which becomes each subscriber's own link; HTML without it gets a
@@ -23,19 +24,32 @@ program with its data in one SQLite file, sending through LAION's own mail serve
   `**bold**`, `[text](https://…)` and plain links work. Pasting full HTML still works too.
 - **Sending** goes one email at a time at a set rate, so the mail host's limits are not hit.
   A mailing goes to everyone confirmed before it started, and can be stopped and resumed.
+- **Stats page** at a secret link, `https://news.laion.ai/stats/<token>`: subscribers, people
+  still to confirm, unsubscribes, sign-ups per day (chart), subscribers over time, how fast people
+  confirm, the hour of day they sign up, which form they used, the kinds of address (personal
+  mail, universities and research, companies; worked out from the domain, which is never shown)
+  and the mailings. No login, so it opens on a phone; it shows counts only, never an address.
+  Server-rendered, no JavaScript, cached for a minute. The link is on the admin page, or:
+  `ssh bude cat /mnt/md3/laion-roar/newsletter/data/stats-token`. To change the link, delete
+  that file and restart the service (`systemctl restart roar-news`); a new token is created.
+- **Internal area** for the organizers at `https://news.laion.ai/internal`, with passkeys only:
+  tasks (TODO.md) with comments and mentions, the conference timeline, the sign-up stats and the
+  project history (HISTORY.md); installable as an app, with push notifications. See
+  [Internal area](#internal-area).
 
 ## Where it runs
 
 On `bude`, as the systemd service `roar-news` (user `roar-news`):
 
-| What           | Where                                                                       |
-| -------------- | --------------------------------------------------------------------------- |
-| Program        | `/mnt/md3/laion-roar/newsletter/bin/roar-news` (one file, built with Bun)   |
-| Data           | `/mnt/md3/laion-roar/newsletter/data/` (`news.db`, `admin-token`), mode 700 |
-| Public part    | `127.0.0.1:8796`: `/subscribe`, `/confirm`, `/unsubscribe`, `/health`       |
-| Admin page     | `127.0.0.1:8797`: only through an SSH tunnel, never public                  |
-| Logs           | `journalctl -u roar-news`                                                   |
-| Service config | `/etc/systemd/system/roar-news.service` (from `roar-news.service` here)     |
+| What           | Where                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| Program        | `/mnt/md3/laion-roar/newsletter/bin/roar-news` (one file, built with Bun)                  |
+| Data           | `/mnt/md3/laion-roar/newsletter/data/` (`news.db`, `admin-token`, `stats-token`, `push-key.json`), mode 700 |
+| Workspace      | `/mnt/md3/laion-roar/newsletter/data/internal/`: git repository with TODO.md, HISTORY.md   |
+| Public part    | `127.0.0.1:8796`: `/subscribe`, `/confirm`, `/unsubscribe`, `/health`, `/stats/<token>`, `/internal` |
+| Admin page     | `127.0.0.1:8797`: only through an SSH tunnel, never public                                 |
+| Logs           | `journalctl -u roar-news`                                                                  |
+| Service config | `/etc/systemd/system/roar-news.service` (from `roar-news.service` here)                    |
 
 Both ports listen on 127.0.0.1 only.
 
@@ -95,8 +109,9 @@ visitor ──https──> Cloudflare ──https──> Caddy on bude ──> 1
    laion.ai; Caddy itself sends visitors from `http://` to `https://`).
 
    The config drops every connection that does not come from Cloudflare (so nobody can get
-   around the proxy by using bude's address), passes `/subscribe`, `/confirm`, `/unsubscribe`
-   and `/health` to the service, and sends everything else to roar.laion.ai. Cloudflare passes
+   around the proxy by using bude's address), passes `/subscribe`, `/confirm`, `/unsubscribe`,
+   `/health`, `/stats/*` and `/internal` to the service, and sends everything else to
+   roar.laion.ai. Cloudflare passes
    the visitor's address in `CF-Connecting-IP`; Caddy hands it on as `X-Real-IP`, which the
    service uses for its limits and the proof of consent. Cloudflare's address ranges are in that
    file; compare them with <https://www.cloudflare.com/ips/> about once a year.
@@ -120,7 +135,102 @@ visitor ──https──> Cloudflare ──https──> Caddy on bude ──> 1
   total.
 - An address that is already confirmed gets the same answer as a new one, so the form does not
   reveal who is subscribed.
+- Addresses at domains reserved for examples and tests (example.com, .org and .net, and the
+  endings .example, .invalid, .localhost and .test) are refused as invalid: no mail can reach
+  them. For a test sign-up, use a real address.
 - 10 failed admin logins per 15 minutes.
+- Internal area: 5 access requests per hour from one IP address, at most 30 waiting at once, and
+  60 passkey requests per 10 minutes from one IP address.
+
+## Internal area
+
+`https://news.laion.ai/internal` is for the people organizing ROAR. There are no passwords: people
+sign in with a passkey, which their device or password manager keeps and unlocks with a
+fingerprint, face or screen lock.
+
+- **Asking for access.** On `/internal`, someone chooses a username, says who they are and
+  creates a passkey. They can then sign in, but see only "waiting for approval".
+- **Approving.** Admins approve people on `/internal/people`, as members or as admins, and can
+  remove them. Members see everything else; only admins manage people.
+- **The first admin** is approved on the admin page (SSH tunnel, see above): ask for access on
+  `/internal`, then under "Internal area" press "Approve as admin". The same card is the way back
+  in if no admin can sign in any more.
+- **What approved people see:** their tasks and the next due ones, who does what, the
+  conference timeline (from `src/data/conference.ts`, built into the program), the sign-up stats,
+  HISTORY.md and every change to the workspace with its author.
+- **Tasks are TODO.md**, one line per task: `- [ ] What to do @name due:2027-01-31`, done:
+  `- [x] … done:2026-12-10`. `@name` is a username (`@claude` for Claude); `##` headings are
+  sections. On the page people tick tasks, take them ("I'll do it"), comment, set or move a
+  task's deadline with a date picker, add tasks, or edit the whole file.
+- **Comments** are indented lines under their task, written as `  - name, 2026-12-10: text`.
+  Ticking a task asks "What happened?"; the answer (optional) becomes a comment, so the others
+  know how it went. `@name` in a comment mentions that person.
+
+### Notifications and the app
+
+People see notes for them under "For you" on the overview, and can turn on push notifications per
+device on `/internal/account`. They choose what they want to hear about:
+
+- a task is given to them (a new task with their `@name`, or their name added to one), someone
+  else finishes one of their tasks (with the "What happened?" note), or sets, moves or removes
+  its deadline;
+- someone mentions them in a comment, or comments on one of their tasks;
+- their tasks are due: three days before, on the day, and once when overdue (between 8:00 and
+  21:00 Berlin time);
+- someone asks for access (admins).
+
+What notifies whom comes from TODO.md itself: the service compares each new commit with the one
+before (every 30 seconds, and at once after a change on the page), so changes pushed from a clone,
+for example by Claude, notify people just like changes made on the page. The author of a comment
+is its `name,`; the author of a task change is the commit's author, so set `user.name` to your
+username in your clone. Nobody is notified about their own changes.
+
+Every note has its own page, `/internal/notices/<id>` (only its person sees it): what happened,
+with the comment or note that caused it, and the task as it is now, with its buttons. Tapping a
+notification opens that page. Phones differ in what a tap allows, so the service worker tries
+several ways (move an open window there, tell it to go, open a new one) and keeps the address for
+two minutes for a page that opens at the start anyway; when the app starts, the page also goes to
+the note pushed in the last two minutes if it is unread. The address is marked with the way it
+came (`?via=navigate|message|open|kept|fresh`) and the service worker reports each tap, so the
+log shows which way works on which phone (`journalctl -u roar-news | grep -e 'opens note' -e
+'push report'`). Unread notes come first on the overview ("New for you"), with their number next
+to "Overview" and on the app icon. "Send a test" on the account page sends a test note after
+about 10 seconds, enough time to leave the app.
+
+Push notifications use Web Push with the service's own signing key (VAPID, in
+`data/push-key.json`, made on first start; replacing it means everyone has to turn notifications
+on again) and are encrypted for each device. The service only sends to the push services of the
+browsers (Google, Apple, Mozilla, Microsoft). Devices the push service reports as gone are removed.
+
+The area is an installable web app (manifest and service worker under `/internal`): "Add to Home
+Screen" on iPhone and iPad (needed there for notifications), "Install app" in Chrome and Edge, "Add
+to Dock" in Safari on a Mac. The service worker stores no pages on the device; offline it shows a
+short note.
+
+### The workspace (TODO.md and HISTORY.md)
+
+Both files live in a private git repository on bude, in the service's data folder, never on
+GitHub. Every change made on `/internal` is a commit with the signed-in person as the author, so
+the history shows who did what.
+
+Organizers work on the same files on their own computer, in the git-ignored `internal/` folder of
+this repository. Clone it once (uses your SSH access to bude; git runs there as the service's
+user):
+
+```sh
+git clone -u "runuser -u roar-news -- git-upload-pack" bude:/mnt/md3/laion-roar/newsletter/data/internal internal
+git -C internal config remote.origin.uploadpack "runuser -u roar-news -- git-upload-pack"
+git -C internal config remote.origin.receivepack "runuser -u roar-news -- git-receive-pack"
+git -C internal config user.name "<your username on /internal>"
+```
+
+Then `git pull`, edit, commit, `git push`. A push updates the files on bude at once
+(`receive.denyCurrentBranch = updateInstead`), and the page shows them on the next load. If
+someone saved on the page in the meantime, the push is refused: `git pull --rebase`, then push
+again.
+
+The page refuses to save over a version it did not show: ticking a task whose line changed, or
+saving an edit of an older version, asks to try again.
 
 ## Develop and deploy
 
@@ -143,4 +253,7 @@ chmod 700 /mnt/md3/laion-roar/newsletter/data
 ```
 
 Back up `data/news.db` (for example with `sqlite3 news.db ".backup news-backup.db"`); it holds
-the subscribers, the proof of their consent and the mail settings.
+the subscribers, the proof of their consent, the mail settings and the people with access to
+`/internal` (with their passkeys' public keys, notification settings and devices). Back up
+`data/push-key.json` with it. The workspace `data/internal/` is a git repository: every clone on
+an organizer's computer is a full backup of it.

@@ -3,6 +3,12 @@
 # Internal notes and correspondence: never publish.
 /misc/
 
+# The organizers' private workspace (TODO.md, HISTORY.md): its own git repository on bude,
+# cloned here. See newsletter/server/README.md, "Internal area". Never publish.
+/internal/
+# Personal instructions for Claude Code (they point at internal/).
+/CLAUDE.local.md
+
 # Build output and dependencies
 node_modules/
 dist/

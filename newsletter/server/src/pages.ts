@@ -56,7 +56,7 @@ nav { display: flex; gap: 1.25rem; margin-bottom: 1.25rem; font-weight: 600; }
 iframe { width: 100%; height: 40rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 `;
 
-function document(title: string, body: string, wide = false) {
+export function document(title: string, body: string, wide = false, extraCss = '') {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -64,7 +64,7 @@ function document(title: string, body: string, wide = false) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)}</title>
-<style>${css}</style>
+<style>${css}${extraCss}</style>
 </head>
 <body><main class="wrap${wide ? ' wide' : ''}">${body}</main></body>
 </html>`;

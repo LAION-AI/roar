@@ -35,6 +35,11 @@ import {
 } from './compose';
 import { addUnsubscribeFooter, confirmationEmail, escapeHtml, send, testEmail } from './mail';
 import { adminPage, field, html, loginPage, publicPage } from './pages';
+import { isStatsToken, statsResponse, statsToken, statsTokenFile } from './stats';
+import { internalFetch } from './internal';
+import { allPeople, removePerson, setRole, type Role } from './people';
+import { startNotifier } from './notify';
+import { initWorkspace, workspaceDir } from './workspace';
 
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PUBLIC_PORT = Number(process.env.PUBLIC_PORT ?? 8796);
@@ -49,9 +54,11 @@ type ServerLike = { requestIP(request: Request): { address: string } | null };
 // ---- Helpers ----
 
 const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z0-9-]{2,}$/i;
+// Domains reserved for examples and tests (RFC 2606, RFC 6761): no mail can ever arrive there.
+const RESERVED = /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:example|invalid|localhost|test))$/i;
 function normalizeEmail(raw: string) {
   const email = raw.trim();
-  return email.length <= 254 && EMAIL.test(email) ? email : null;
+  return email.length <= 254 && EMAIL.test(email) && !RESERVED.test(email) ? email : null;
 }
 
 const hits = new Map<string, number[]>();
@@ -105,6 +112,12 @@ const personalize = (body: string, unsubscribeUrl: string) =>
 const smtpError = (error: unknown) => {
   const e = error as { message?: string; response?: string; code?: string };
   return [e.code, e.response ?? e.message].filter(Boolean).join(': ') || String(error);
+};
+// The mail server refused the recipient for good (5xx), for example because the address does not
+// exist. Trying again cannot help.
+const recipientRefused = (error: unknown) => {
+  const e = error as { code?: string; responseCode?: number };
+  return e.code === 'EENVELOPE' && typeof e.responseCode === 'number' && e.responseCode >= 500;
 };
 
 // ---- Public: subscribe, confirm, unsubscribe ----
@@ -167,8 +180,9 @@ async function subscribe(req: Request, server: ServerLike, s: Settings, json: bo
   return done();
 }
 
-// Sends the confirmation email, retrying after 1 and 10 minutes if the mail server fails.
-// If all three tries fail, confirm_sent_at stays empty, so signing up again tries again.
+// Sends the confirmation email, retrying after 1 and 10 minutes if the mail server fails, but
+// not when it refuses the address itself. If no try succeeds, confirm_sent_at stays empty, so
+// signing up again tries again.
 const confirming = new Set<number>();
 async function sendConfirmation(s: Settings, id: number, email: string, token: string) {
   confirming.add(id);
@@ -185,6 +199,7 @@ async function sendConfirmation(s: Settings, id: number, email: string, token: s
         return;
       } catch (error) {
         log('confirmation failed for subscriber', id, smtpError(error));
+        if (recipientRefused(error)) return;
       }
     }
   } finally {
@@ -295,6 +310,12 @@ async function publicFetch(req: Request, server: ServerLike) {
     case '/':
       return Response.redirect(`${s.site_url}/`, 302);
     default:
+      // The stats page, at a secret link: /stats/<token>. A wrong token looks like any unknown page.
+      if (url.pathname.startsWith('/stats/') && isStatsToken(url.pathname.slice(7)))
+        return statsResponse(url);
+      // The organizers' area, passkeys only (internal.ts).
+      if (url.pathname === '/internal' || url.pathname.startsWith('/internal/'))
+        return internalFetch(req, clientIp(req, server));
       return html(publicPage(s.site_url, 'Not found', 'This page does not exist.'), 404);
   }
 }
@@ -385,6 +406,8 @@ function dashboard(flash?: { ok: boolean; text: string }, testTo = '') {
         <div><b>${c.pending}</b>waiting for confirmation</div>
         <div><b>${c.unsubscribed}</b>unsubscribed</div>
       </div>
+      <p class="muted" style="margin:1rem 0 0">Stats page, no login, counts only (keep the link to
+        yourself): <a href="${escapeHtml(s.public_url)}/stats/${statsToken}">${escapeHtml(s.public_url)}/stats/…</a></p>
     </div>
 
     <div class="card">
@@ -425,6 +448,8 @@ function dashboard(flash?: { ok: boolean; text: string }, testTo = '') {
       </form>
     </div>
 
+    ${internalCard()}
+
     <div class="card">
       <h2>Subscribers</h2>
       <p class="muted">Latest 500. <a href="/subscribers.csv">Download all as CSV</a>, with the sign-up and confirmation times and IP addresses that prove consent.</p>
@@ -435,6 +460,29 @@ function dashboard(flash?: { ok: boolean; text: string }, testTo = '') {
     </div>`,
     flash,
   );
+}
+
+// People with access to /internal. Here only to approve the first admin (and as a way back in
+// if no admin can sign in any more); after that, admins approve people on /internal/people.
+function internalCard() {
+  const s = getSettings();
+  const rows = allPeople()
+    .map((p) => {
+      const act = (role: Role, label: string) =>
+        `<form method="post" action="/people/role" style="display:inline"><input type="hidden" name="id" value="${p.id}"><input type="hidden" name="role" value="${role}"><button class="secondary" type="submit" style="padding:.25rem .7rem;font-size:.82rem">${label}</button></form>`;
+      return `<tr><td>${escapeHtml(p.username)}${p.note ? `<br><span class="muted">${escapeHtml(p.note)}</span>` : ''}</td><td>${p.role === 'pending' ? 'asks for access' : p.role}</td><td>${day(p.created_at)}</td><td>${p.passkeys}</td>
+        <td style="white-space:nowrap">${p.role !== 'admin' ? act('admin', p.role === 'pending' ? 'Approve as admin' : 'Make admin') : ''}${p.role === 'pending' ? act('member', 'Approve') : ''}
+        <form method="post" action="/people/remove" style="display:inline" onsubmit="return confirm('Remove this person and their passkeys?')"><input type="hidden" name="id" value="${p.id}"><button class="danger" type="submit">Remove</button></form></td></tr>`;
+    })
+    .join('');
+  return `<div class="card">
+      <h2>Internal area</h2>
+      <p class="muted">People with access to <a href="${escapeHtml(s.public_url)}/internal">${escapeHtml(s.public_url)}/internal</a> (passkeys only). Ask for access there, then approve yourself as admin here; after that, approve others on /internal/people.</p>
+      <table>
+        <thead><tr><th>Username</th><th>Role</th><th>Asked (UTC)</th><th>Passkeys</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5" class="muted">Nobody yet.</td></tr>'}</tbody>
+      </table>
+    </div>`;
 }
 
 const parseComposed = (source: string): Composed => ({ ...emptyComposed, ...JSON.parse(source) });
@@ -651,6 +699,19 @@ async function adminFetch(req: Request): Promise<Response> {
       log('test email failed', smtpError(error));
       return html(dashboard({ ok: false, text: `Sending failed: ${smtpError(error)}` }, to));
     }
+  }
+
+  if ((path === '/people/role' || path === '/people/remove') && req.method === 'POST') {
+    const form = await readForm(req);
+    const id = Number(form.id);
+    const error =
+      path === '/people/role'
+        ? ['member', 'admin'].includes(form.role ?? '')
+          ? setRole(id, form.role as Role, 'admin page')
+          : 'Unknown role.'
+        : removePerson(id);
+    log('internal access changed on the admin page:', path, id, form.role ?? '');
+    return html(dashboard(error ? { ok: false, text: error } : { ok: true, text: 'Saved.' }));
   }
 
   if (path === '/subscribers.csv' && req.method === 'GET') {
@@ -889,6 +950,8 @@ async function tick() {
 
 // ---- Start ----
 
+initWorkspace();
+
 const onError = (error: Error) => {
   log('request error', error.stack ?? String(error));
   return new Response('Internal error', { status: 500 });
@@ -897,7 +960,7 @@ const onError = (error: Error) => {
 Bun.serve({
   hostname: HOST,
   port: PUBLIC_PORT,
-  maxRequestBodySize: 64 * 1024,
+  maxRequestBodySize: 1024 * 1024, // room for editing TODO.md and HISTORY.md on /internal
   fetch: (req, server) => publicFetch(req, server),
   error: onError,
 });
@@ -909,6 +972,8 @@ Bun.serve({
   error: onError,
 });
 setTimeout(tick, 2000);
+startNotifier();
 
 log(`ROAR news: public on http://${HOST}:${PUBLIC_PORT}, admin on http://${HOST}:${ADMIN_PORT}`);
-log(`data in ${dataDir}; admin token in ${adminTokenFile}`);
+log(`data in ${dataDir}; admin token in ${adminTokenFile}; stats link token in ${statsTokenFile}`);
+log(`internal workspace (git) in ${workspaceDir}`);
