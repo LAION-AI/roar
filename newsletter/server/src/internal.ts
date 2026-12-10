@@ -724,6 +724,7 @@ function agentCard(me: Person) {
       <textarea id="agent-text" readonly rows="4" aria-label="Text for your AI assistant">${escapeHtml(agentPrompt(me, link.token))}</textarea>
       <div class="row">
         <button type="button" data-copy="agent-text">Copy</button>
+        <button class="secondary" type="button" data-share="agent-text" hidden>Share…</button>
         ${act('make', 'New link (the old one stops working)')}
         ${act('off', 'Turn off')}
         <small class="muted">Made ${when(link.created_at)}${link.used_at ? ` · last read ${when(link.used_at)}` : ' · not read yet'}</small>
@@ -1266,19 +1267,36 @@ const client = `(() => {
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); area.form.requestSubmit(); }
     });
 
-  // Copy buttons (the agent link text).
-  for (const button of document.querySelectorAll('[data-copy]'))
+  // Copy buttons (the agent link text). The older way first, inside the tap (iPhones and in-app
+  // browsers often refuse the clipboard API), then the clipboard API; if both fail, the text stays
+  // selected for a copy by hand. Share buttons appear where the device has a share sheet.
+  const selectAll = (field) => {
+    field.focus({ preventScroll: true });
+    field.select();
+    field.setSelectionRange(0, field.value.length);
+  };
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    const field = document.getElementById(button.dataset.copy);
+    field.addEventListener('focus', () => selectAll(field));
     button.addEventListener('click', async () => {
-      const field = document.getElementById(button.dataset.copy);
-      field.select();
+      selectAll(field);
+      let copied = false;
       try {
-        await navigator.clipboard.writeText(field.value);
-        button.textContent = 'Copied';
-      } catch {
-        button.textContent = 'Selected: copy it';
-      }
+        copied = document.execCommand('copy');
+      } catch {}
+      if (!copied && navigator.clipboard)
+        copied = await navigator.clipboard.writeText(field.value).then(() => true, () => false);
+      button.textContent = copied ? 'Copied' : 'Selected: copy it';
       setTimeout(() => (button.textContent = 'Copy'), 2500);
     });
+  }
+  if (navigator.share)
+    for (const button of document.querySelectorAll('[data-share]')) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        navigator.share({ text: document.getElementById(button.dataset.share).value }).catch(() => {});
+      });
+    }
 
   // The member view switch (admins) comes back to this page.
   for (const field of document.querySelectorAll('form.viewas input[name=back]')) field.value = location.pathname + location.search;
