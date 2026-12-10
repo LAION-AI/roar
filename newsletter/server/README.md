@@ -168,23 +168,28 @@ fingerprint, face or screen lock.
   sections. On the page people tick tasks, take them ("I'll do it") or step off their own ("Not me"), change who does a task (a
   click on a name opens "Who does this?"), comment, set or move a task's deadline with a date
   picker, add tasks, or edit the whole file.
-- **Comments** are indented lines under their task, written as `  - name, 2026-12-10: text`.
+- **Comments** are indented lines under their task, written as `  - name, 2026-12-10: text`
+  (`name (agent), …` when written through the person's agent link).
   Ticking a task asks "What happened?"; the answer (optional) becomes a comment, so the others
   know how it went. `@name` in a comment mentions that person.
 - **Agent link.** On the overview, each person can make a private link for their own AI assistant
   and copy a ready text ("I am robert, … here is my briefing: <link> What should I do next?").
   `https://news.laion.ai/internal?token=<43 characters>` answers without a sign-in, as plain
   text: their unread notes, their open tasks with comments and deadlines, tasks nobody has
-  taken, everyone else's open tasks, what was done in the last 14 days and the timeline; nothing
-  about people asking for access. The link can do one thing more: put its person on an open task
-  (`&take=<task id>`) or take them off one (`&drop=<task id>`); the briefing lists these links
-  next to each task and asks the assistant to open them only when the person asks. Each is a
-  commit by the person, marked "(via agent link)", and the answer shows the new briefing. There
-  is no link until the person makes one; "New link" replaces it (the old one stops working),
-  "Turn off" removes it, and it ends when the person is removed. The overview shows when it was
-  last read. Only a hash of the token is stored; the token is an HMAC with the key in
-  `DATA_DIR/agent-link-key`, so it can be shown again. The log notes each use, without the
-  token.
+  taken, everyone else's open tasks, what was done in the last 14 days and the timeline (task
+  ids included); nothing about people asking for access. When the person asks, their assistant
+  can also act for them, through links (`&take=<id>`, `&drop=<id>`, `&done=<id>[&note=…]`,
+  `&comment=<id>&text=…`) or a POST to the same address with JSON
+  `{"do": "take" | "drop" | "done" | "comment", "task": "<id>", "text": "…"}`: put the person on a
+  task or take them off, mark one of their own open tasks done, or comment on any task. Notes and
+  comments are signed `name (agent)` in TODO.md (`  - alice (agent), 2026-12-10: text`), shown so
+  on the page and in notifications ("alice (agent) mentions you"); a task marked done is just
+  done. Each change is a commit by the person; the answer shows the new briefing. Deadlines,
+  other people's names and task wording stay on the page. There is no link until the person
+  makes one; "New link" replaces it (the old one stops working), "Turn off" removes it, and it
+  ends when the person is removed. The overview shows when it was last read. Only a hash of the
+  token is stored; the token is an HMAC with the key in `DATA_DIR/agent-link-key`, so it can be
+  shown again. The log notes each use, without the token.
 
 ### Notifications and the app
 

@@ -181,6 +181,7 @@ export function recentChanges(limit = 30): Change[] {
 export type Comment = {
   line: number;
   author: string | null; // null for a note written by hand without "name, date:"
+  agent: boolean; // written through the author's agent link: "name (agent), date: text"
   date: string | null;
   text: string;
 };
@@ -207,7 +208,9 @@ const DATE = /\b(due|done):(\d{4}-\d{2}-\d{2})\b/g;
 const WHO = /(^|\s)@([a-z0-9][a-z0-9._-]*)(?![a-z0-9._-]*@)/gi;
 // A comment: an indented list item under a task that is not itself a task.
 const NOTE = /^(\s+)[-*]\s+(?!\[[ xX]\]\s)(.+)$/;
-const SIGNED = /^([a-z0-9][a-z0-9._-]{1,31}),\s*(\d{4}-\d{2}-\d{2}):\s*(.*)$/i;
+// "name, date: text", or "name (agent), date: text" for a comment written through the person's
+// agent link.
+const SIGNED = /^([a-z0-9][a-z0-9._-]{1,31})(\s+\(agent\))?,\s*(\d{4}-\d{2}-\d{2}):\s*(.*)$/i;
 const width = (ws: string) => ws.replace(/\t/g, '  ').length;
 
 /** The @names in a piece of text, lower case. */
@@ -242,8 +245,9 @@ export function parseTasks(text: string) {
           task.comments.push({
             line,
             author: signed ? (signed[1] ?? '').toLowerCase() : null,
-            date: signed?.[2] ?? null,
-            text: (signed ? (signed[3] ?? '') : (note[2] ?? '')).trim(),
+            agent: !!signed?.[2],
+            date: signed?.[3] ?? null,
+            text: (signed ? (signed[4] ?? '') : (note[2] ?? '')).trim(),
           });
         }
       } else if (raw.trim() && !/^\s/.test(raw)) {

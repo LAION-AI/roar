@@ -559,8 +559,12 @@ export function taskEvents(
   const before = parseTasks(beforeText).tasks;
   const after = parseTasks(afterText).tasks;
   const pairs = pairTasks(before, after);
-  const commentKey = (c: { author: string | null; date: string | null; text: string }) =>
-    `${c.author}|${c.date}|${c.text}`;
+  const commentKey = (c: {
+    author: string | null;
+    agent?: boolean;
+    date: string | null;
+    text: string;
+  }) => `${c.author}${c.agent ? ' (agent)' : ''}|${c.date}|${c.text}`;
   const had = new Map<string, number>();
   for (const t of before)
     for (const c of t.comments) had.set(commentKey(c), (had.get(commentKey(c)) ?? 0) + 1);
@@ -635,13 +639,20 @@ export function taskEvents(
               body: `${t.text}${note ? ` · "${note.text}"` : ''}`,
               url,
               task: t.id,
-              quote: note ? { by: author, date: note.date, text: note.text } : undefined,
+              quote: note
+                ? {
+                    by: note.agent ? `${author} (agent)` : author,
+                    date: note.date,
+                    text: note.text,
+                  }
+                : undefined,
             },
           });
     for (const c of fresh) {
       const by = c.author ?? author;
+      const signed = c.agent ? `${by} (agent)` : by; // "alice (agent) mentions you"
       const key = `comment:${version(`${t.id}|${commentKey(c)}`).slice(0, 12)}`;
-      const quote = { by, date: c.date, text: c.text };
+      const quote = { by: signed, date: c.date, text: c.text };
       // People on a finished task get "finished" with the note; nobody gets two notes for it.
       const named = mentions(c.text).filter((m) => m !== by && !(c === note && t.who.includes(m)));
       for (const m of named)
@@ -650,7 +661,7 @@ export function taskEvents(
           notice: {
             kind: 'talk',
             key,
-            title: `${by} mentions you`,
+            title: `${signed} mentions you`,
             body: `${c.text} · on: ${t.text}`,
             url,
             task: t.id,
@@ -665,7 +676,7 @@ export function taskEvents(
             notice: {
               kind: 'talk',
               key,
-              title: `${by} comments on your task`,
+              title: `${signed} comments on your task`,
               body: `${c.text} · on: ${t.text}`,
               url,
               task: t.id,
