@@ -23,7 +23,10 @@ const env = {
 };
 
 function git(args: string[], extraEnv: Record<string, string> = {}) {
-  const result = Bun.spawnSync(['git', ...args], { cwd: workspaceDir, env: { ...env, ...extraEnv } });
+  const result = Bun.spawnSync(['git', ...args], {
+    cwd: workspaceDir,
+    env: { ...env, ...extraEnv },
+  });
   const out = result.stdout.toString();
   if (result.exitCode !== 0)
     throw new Error(`git ${args[0]} failed: ${result.stderr.toString().trim() || out.trim()}`);
@@ -70,7 +73,8 @@ export const read = (file: WorkspaceFile) => {
     return '';
   }
 };
-export const version = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+export const version = (text: string) =>
+  createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 // One change at a time, so two people saving at once cannot lose an edit.
 let queue: Promise<unknown> = Promise.resolve();
@@ -108,7 +112,12 @@ export function update(
 
 /** Today's date in Berlin, as YYYY-MM-DD: the organizers' day, for done: dates and comments. */
 export const berlinDay = (at = new Date()) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(at);
 
 // ---- History, for notifications ----
 
@@ -123,7 +132,15 @@ export const head = () => {
 /** Commits after `from` that change TODO.md, oldest first (merges left out: their sides count). */
 export function commitsSince(from: string) {
   try {
-    return git(['log', '--reverse', '--no-merges', '--format=%H%x1f%P%x1f%an', `${from}..HEAD`, '--', 'TODO.md'])
+    return git([
+      'log',
+      '--reverse',
+      '--no-merges',
+      '--format=%H%x1f%P%x1f%an',
+      `${from}..HEAD`,
+      '--',
+      'TODO.md',
+    ])
       .split('\n')
       .filter(Boolean)
       .map((line) => {
@@ -240,7 +257,11 @@ export function parseTasks(text: string) {
       if (d[1] === 'due') due = d[2] ?? null;
       else doneOn = d[2] ?? null;
     }
-    const clean = body.replace(DATE, '').replace(WHO, '$1').replace(/\s{2,}/g, ' ').trim();
+    const clean = body
+      .replace(DATE, '')
+      .replace(WHO, '$1')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
     const task: Task = {
       id: version(clean.toLowerCase()).slice(0, 8),
       line,
@@ -271,8 +292,11 @@ const CHANGED = 'The task list changed in the meantime. Here is the new version;
  * whose line is still exactly what the page showed (lines above it may have moved).
  */
 function locate(lines: string[], line: number, expected: string) {
-  if (lines[line] !== undefined && lineVersion(lines[line]) === expected && TASK.test(lines[line])) return line;
-  const found = lines.flatMap((raw, i) => (TASK.test(raw) && lineVersion(raw) === expected ? [i] : []));
+  if (lines[line] !== undefined && lineVersion(lines[line]) === expected && TASK.test(lines[line]))
+    return line;
+  const found = lines.flatMap((raw, i) =>
+    TASK.test(raw) && lineVersion(raw) === expected ? [i] : [],
+  );
   return found.length === 1 ? (found[0] ?? -1) : -1;
 }
 
@@ -280,7 +304,8 @@ function locate(lines: string[], line: number, expected: string) {
 export const cleanComment = (text: string | undefined) =>
   (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 
-const taskAt = (lines: string[], at: number) => parseTasks(lines.join('\n')).tasks.find((t) => t.line === at);
+const taskAt = (lines: string[], at: number) =>
+  parseTasks(lines.join('\n')).tasks.find((t) => t.line === at);
 
 /** Put a comment under the task on `at`, after the comments it already has. */
 function insertComment(lines: string[], at: number, author: string, comment: string) {
@@ -290,7 +315,12 @@ function insertComment(lines: string[], at: number, author: string, comment: str
 }
 
 /** Tick or untick the task; when ticking, `note` (what happened) is added as a comment. */
-export function toggleTask(text: string, line: number, expected: string, note?: { author: string; text: string }) {
+export function toggleTask(
+  text: string,
+  line: number,
+  expected: string,
+  note?: { author: string; text: string },
+) {
   const lines = text.split('\n');
   const at = locate(lines, line, expected);
   if (at < 0) return { error: CHANGED };
@@ -312,7 +342,10 @@ export function setDue(text: string, line: number, expected: string, due: string
   let body = (m[3] ?? '').replace(/\s*\bdue:\d{4}-\d{2}-\d{2}\b/g, '');
   if (due) {
     const doneAt = body.search(/\sdone:\d{4}/);
-    body = doneAt > 0 ? `${body.slice(0, doneAt)} due:${due}${body.slice(doneAt)}` : `${body} due:${due}`;
+    body =
+      doneAt > 0
+        ? `${body.slice(0, doneAt)} due:${due}${body.slice(doneAt)}`
+        : `${body} due:${due}`;
   }
   lines[at] = `${m[1]}- [${m[2]}] ${body}`;
   return { text: lines.join('\n'), task: taskAt(lines, at)! };
@@ -320,7 +353,8 @@ export function setDue(text: string, line: number, expected: string, due: string
 
 /** A real calendar day as YYYY-MM-DD, within reason (2020–2099). */
 export const isDay = (value: string) =>
-  /^20[2-9]\d-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
+  /^20[2-9]\d-\d{2}-\d{2}$/.test(value) &&
+  new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
 
 /** Add `@name` to the task (taking it on). */
 export function assignTask(text: string, line: number, expected: string, name: string) {
@@ -330,13 +364,20 @@ export function assignTask(text: string, line: number, expected: string, name: s
   const raw = lines[at] ?? '';
   if (!new RegExp(`(^|\\s)@${name.replace(/[.]/g, '\\.')}(\\s|$)`, 'i').test(raw)) {
     const dateAt = raw.search(/\s(due|done):\d{4}/);
-    lines[at] = dateAt > 0 ? `${raw.slice(0, dateAt)} @${name}${raw.slice(dateAt)}` : `${raw} @${name}`;
+    lines[at] =
+      dateAt > 0 ? `${raw.slice(0, dateAt)} @${name}${raw.slice(dateAt)}` : `${raw} @${name}`;
   }
   return { text: lines.join('\n'), task: taskAt(lines, at)! };
 }
 
 /** Add a comment by `author` under the task. */
-export function addComment(text: string, line: number, expected: string, author: string, comment: string) {
+export function addComment(
+  text: string,
+  line: number,
+  expected: string,
+  author: string,
+  comment: string,
+) {
   const lines = text.split('\n');
   const at = locate(lines, line, expected);
   if (at < 0) return { error: CHANGED };

@@ -153,7 +153,11 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 const page = (body: string, status = 200, headers: Record<string, string> = {}) =>
-  html(body, status, { 'Content-Security-Policy': CSP, 'X-Robots-Tag': 'noindex, nofollow', ...headers });
+  html(body, status, {
+    'Content-Security-Policy': CSP,
+    'X-Robots-Tag': 'noindex, nofollow',
+    ...headers,
+  });
 
 const berlin = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Berlin',
@@ -165,12 +169,23 @@ const berlin = new Intl.DateTimeFormat('en-GB', {
 });
 const when = (iso: string | null) => (iso ? escapeHtml(berlin.format(new Date(iso))) : '–');
 const shortDay = (day: string) =>
-  escapeHtml(new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
+  escapeHtml(
+    new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }),
+  );
 const today = () => new Date().toISOString().slice(0, 10);
 
 // ---- Page frame ----
 
-function frame(title: string, body: string, me: Person | null, flash?: { ok: boolean; text: string }) {
+function frame(
+  title: string,
+  body: string,
+  me: Person | null,
+  flash?: { ok: boolean; text: string },
+) {
   const pending = me?.role === 'admin' ? pendingCount() : 0;
   const unread = me && me.role !== 'pending' ? unreadCount(me.id) : 0;
   const nav =
@@ -346,7 +361,8 @@ function mark(htmlText: string, me: Person) {
   const mine = me.username.toLowerCase();
   return htmlText.replace(
     /(^|\s)@([a-z0-9](?:[a-z0-9._-]*[a-z0-9_-])?)/gi,
-    (_all, pre: string, name: string) => `${pre}<b class="at${name.toLowerCase() === mine ? ' me' : ''}">@${name}</b>`,
+    (_all, pre: string, name: string) =>
+      `${pre}<b class="at${name.toLowerCase() === mine ? ' me' : ''}">@${name}</b>`,
   );
 }
 
@@ -376,7 +392,10 @@ function taskItem(t: Task, me: Person, returnTo: string, full = false) {
   const fields = `<input type="hidden" name="line" value="${t.line}"><input type="hidden" name="v" value="${v}"><input type="hidden" name="back" value="${escapeHtml(returnTo)}">`;
   const who = t.who.length
     ? t.who
-        .map((w) => `<a class="chip${w === me.username.toLowerCase() ? ' on' : ''}" href="/internal/tasks?who=${encodeURIComponent(w)}">@${escapeHtml(w)}</a>`)
+        .map(
+          (w) =>
+            `<a class="chip${w === me.username.toLowerCase() ? ' on' : ''}" href="/internal/tasks?who=${encodeURIComponent(w)}">@${escapeHtml(w)}</a>`,
+        )
         .join('')
     : '<span>nobody yet</span>';
   // The deadline: the date (or "Deadline") opens a date picker to set, move or remove it.
@@ -445,10 +464,16 @@ function tasksPage(me: Person, url: URL, flash?: { ok: boolean; text: string }) 
     `<a class="chip${!who && show === key ? ' on' : ''}" href="/internal/tasks?show=${key}">${label} ${n}</a>`;
   const names = [...new Set(tasks.flatMap((t) => t.who))].sort();
   const people = names
-    .map((n) => `<a class="chip${who === n ? ' on' : ''}" href="/internal/tasks?who=${encodeURIComponent(n)}">@${escapeHtml(n)}</a>`)
+    .map(
+      (n) =>
+        `<a class="chip${who === n ? ' on' : ''}" href="/internal/tasks?who=${encodeURIComponent(n)}">@${escapeHtml(n)}</a>`,
+    )
     .join('');
   const assignees = ['', ...new Set([...approvedNames(), 'claude'])]
-    .map((n) => `<option value="${escapeHtml(n)}"${n.toLowerCase() === mine ? ' selected' : ''}>${n ? `@${escapeHtml(n)}` : 'Nobody yet'}</option>`)
+    .map(
+      (n) =>
+        `<option value="${escapeHtml(n)}"${n.toLowerCase() === mine ? ' selected' : ''}>${n ? `@${escapeHtml(n)}` : 'Nobody yet'}</option>`,
+    )
     .join('');
   const sectionOptions = sections.map((s) => `<option>${escapeHtml(s)}</option>`).join('');
   return frame(
@@ -505,7 +530,10 @@ function overview(me: Person) {
       byPerson.set(w, entry);
     }
   const rows = [...byPerson]
-    .sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || b[1].open - a[1].open || a[0].localeCompare(b[0]))
+    .sort(
+      (a, b) =>
+        (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || b[1].open - a[1].open || a[0].localeCompare(b[0]),
+    )
     .map(
       ([w, n]) =>
         `<tr><td>${w ? `<a href="/internal/tasks?who=${encodeURIComponent(w)}">@${escapeHtml(w)}</a>` : '<a href="/internal/tasks?show=nobody">nobody yet</a>'}</td><td>${n.open}</td><td>${n.done}</td></tr>`,
@@ -522,7 +550,14 @@ function overview(me: Person) {
     <div class="cols">
       <div class="card">
         <h2>Your tasks <a href="/internal/tasks?show=mine">all</a></h2>
-        ${myTasks.length ? `<ul class="tasks">${myTasks.slice(0, 10).map((t) => taskItem(t, me, returnTo)).join('')}</ul>` : '<p class="muted">Nothing assigned to you. <a href="/internal/tasks?show=nobody">Take a task</a> that nobody does yet.</p>'}
+        ${
+          myTasks.length
+            ? `<ul class="tasks">${myTasks
+                .slice(0, 10)
+                .map((t) => taskItem(t, me, returnTo))
+                .join('')}</ul>`
+            : '<p class="muted">Nothing assigned to you. <a href="/internal/tasks?show=nobody">Take a task</a> that nobody does yet.</p>'
+        }
       </div>
       <div class="card">
         <h2>Next due <a href="/internal/tasks">all tasks</a></h2>
@@ -574,7 +609,9 @@ function noticeItems(list: StoredNotice[], me: Person) {
 
 /** "For you" on the overview: the notes already read (the new ones are at the top). */
 function noticeList(me: Person) {
-  const list = noticesFor(me.id, 12).filter((n) => n.read_at).slice(0, 6);
+  const list = noticesFor(me.id, 12)
+    .filter((n) => n.read_at)
+    .slice(0, 6);
   if (list.length) return noticeItems(list, me);
   return unreadCount(me.id)
     ? '<p class="muted">The new ones are at the top of this page.</p>'
@@ -647,7 +684,10 @@ function noticePage(me: Person, n: StoredNotice) {
 function changeList(changes: ReturnType<typeof recentChanges>) {
   return changes.length
     ? `<ul class="changes">${changes
-        .map((ch) => `<li>${escapeHtml(ch.subject)}<br><small>${escapeHtml(ch.author)} · ${when(ch.at)}</small></li>`)
+        .map(
+          (ch) =>
+            `<li>${escapeHtml(ch.subject)}<br><small>${escapeHtml(ch.author)} · ${when(ch.at)}</small></li>`,
+        )
         .join('')}</ul>`
     : '<p class="muted">No changes yet.</p>';
 }
@@ -671,7 +711,12 @@ function historyPage(me: Person) {
 
 const editable: Record<string, WorkspaceFile> = { tasks: 'TODO.md', history: 'HISTORY.md' };
 
-function editPage(me: Person, which: string, flash?: { ok: boolean; text: string }, draft?: string) {
+function editPage(
+  me: Person,
+  which: string,
+  flash?: { ok: boolean; text: string },
+  draft?: string,
+) {
   const file = editable[which]!;
   const text = read(file);
   return frame(
@@ -693,7 +738,11 @@ function editPage(me: Person, which: string, flash?: { ok: boolean; text: string
 
 // ---- People (admins) and account ----
 
-const roleLabel: Record<Role, string> = { pending: 'asks for access', member: 'member', admin: 'admin' };
+const roleLabel: Record<Role, string> = {
+  pending: 'asks for access',
+  member: 'member',
+  admin: 'admin',
+};
 
 function peoplePage(me: Person, flash?: { ok: boolean; text: string }) {
   const rows = allPeople()
@@ -1104,7 +1153,10 @@ self.addEventListener('notificationclick', (event) => {
   })());
 });
 `;
-const serviceWorker = serviceWorkerSource.replace('__VERSION__', version(serviceWorkerSource).slice(0, 8));
+const serviceWorker = serviceWorkerSource.replace(
+  '__VERSION__',
+  version(serviceWorkerSource).slice(0, 8),
+);
 
 const manifest = JSON.stringify({
   name: 'ROAR internal',
@@ -1119,27 +1171,49 @@ const manifest = JSON.stringify({
   icons: [
     { src: '/internal/icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: '/internal/icon-512.png', sizes: '512x512', type: 'image/png' },
-    { src: '/internal/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    {
+      src: '/internal/icon-maskable-512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'maskable',
+    },
   ],
 });
 
 // Files anyone may fetch: browsers load the manifest, icons and service worker without the cookie.
 const publicFiles: Record<string, () => Response> = {
   '/internal/client.js': () =>
-    new Response(client, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } }),
+    new Response(client, {
+      headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' },
+    }),
   '/internal/sw.js': () =>
     new Response(serviceWorker, {
-      headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/internal' },
+      headers: {
+        'Content-Type': 'text/javascript; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'Service-Worker-Allowed': '/internal',
+      },
     }),
   '/internal/app.webmanifest': () =>
-    new Response(manifest, { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=3600' } }),
+    new Response(manifest, {
+      headers: {
+        'Content-Type': 'application/manifest+json',
+        'Cache-Control': 'public, max-age=3600',
+      },
+    }),
   ...Object.fromEntries(
-    Object.entries({ 'icon-192.png': icon192, 'icon-512.png': icon512, 'icon-maskable-512.png': iconMaskable, 'apple-touch-icon.png': appleIcon }).map(
-      ([name, file]) => [
-        `/internal/${name}`,
-        () => new Response(Bun.file(file), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } }),
-      ],
-    ),
+    Object.entries({
+      'icon-192.png': icon192,
+      'icon-512.png': icon512,
+      'icon-maskable-512.png': iconMaskable,
+      'apple-touch-icon.png': appleIcon,
+    }).map(([name, file]) => [
+      `/internal/${name}`,
+      () =>
+        new Response(Bun.file(file), {
+          headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' },
+        }),
+    ]),
   ),
 };
 
@@ -1161,7 +1235,8 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
   // -- Passkey API (JSON) --
   if (path.startsWith('/internal/api/')) {
     if (!post) return json({ error: 'Use POST.' }, 405);
-    if (!allow(`api:${ip}`, 60, 10 * MINUTE)) return json({ error: 'Too many attempts. Wait ten minutes.' }, 429);
+    if (!allow(`api:${ip}`, 60, 10 * MINUTE))
+      return json({ error: 'Too many attempts. Wait ten minutes.' }, 429);
     const body = await readJson(req);
     switch (path) {
       case '/internal/api/login/options':
@@ -1170,13 +1245,18 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
         const result = await finishLogin(p, body.response as never);
         if ('error' in result) return json({ error: result.error }, 400);
         log('sign-in', result.person.username);
-        return json({ ok: true, next: '/internal' }, 200, { 'Set-Cookie': sessionCookie(startSession(result.person.id)) });
+        return json({ ok: true, next: '/internal' }, 200, {
+          'Set-Cookie': sessionCookie(startSession(result.person.id)),
+        });
       }
       case '/internal/api/signup/options': {
         const username = checkUsername(String(body.username ?? ''));
-        if (!username) return json({ error: `That username does not work: ${USERNAME_RULE}.` }, 400);
-        if (!allow(`signup:${ip}`, 5, 60 * MINUTE)) return json({ error: 'Too many attempts. Wait an hour.' }, 429);
-        if (pendingCount() >= 30) return json({ error: 'Too many requests are waiting. Please try again later.' }, 429);
+        if (!username)
+          return json({ error: `That username does not work: ${USERNAME_RULE}.` }, 400);
+        if (!allow(`signup:${ip}`, 5, 60 * MINUTE))
+          return json({ error: 'Too many attempts. Wait an hour.' }, 429);
+        if (pendingCount() >= 30)
+          return json({ error: 'Too many requests are waiting. Please try again later.' }, 429);
         const result = await signupOptions(p, username, String(body.note ?? '').trim(), ip);
         return 'error' in result ? json(result, 400) : json(result);
       }
@@ -1191,7 +1271,9 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
           body: `${result.person.username}${result.person.note ? `: ${result.person.note}` : ''}`,
           url: '/internal/people',
         });
-        return json({ ok: true, next: '/internal' }, 200, { 'Set-Cookie': sessionCookie(startSession(result.person.id)) });
+        return json({ ok: true, next: '/internal' }, 200, {
+          'Set-Cookie': sessionCookie(startSession(result.person.id)),
+        });
       }
       case '/internal/api/passkey/options':
         if (!me) return json({ error: 'Sign in first.' }, 401);
@@ -1215,14 +1297,32 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
             'push report for',
             me.username,
             `(${deviceName(req.headers.get('user-agent') ?? '')})`,
-            JSON.stringify({ step: body.step, error: body.error, detail: body.detail, app: body.app, can: body.can, permission: body.permission }).slice(0, 500),
+            JSON.stringify({
+              step: body.step,
+              error: body.error,
+              detail: body.detail,
+              app: body.app,
+              can: body.can,
+              permission: body.permission,
+            }).slice(0, 500),
           );
           return json({ ok: true });
         case '/internal/api/push/subscribe': {
-          const error = saveSubscription(me, body.subscription, deviceName(req.headers.get('user-agent') ?? ''));
+          const error = saveSubscription(
+            me,
+            body.subscription,
+            deviceName(req.headers.get('user-agent') ?? ''),
+          );
           if (error) {
-            const endpoint = String((body.subscription as { endpoint?: unknown } | undefined)?.endpoint ?? '');
-            log('push subscription refused for', me.username, error, URL.canParse(endpoint) ? new URL(endpoint).host : '(no endpoint)');
+            const endpoint = String(
+              (body.subscription as { endpoint?: unknown } | undefined)?.endpoint ?? '',
+            );
+            log(
+              'push subscription refused for',
+              me.username,
+              error,
+              URL.canParse(endpoint) ? new URL(endpoint).host : '(no endpoint)',
+            );
             return json({ error }, 400);
           }
           log('notifications on for', me.username, deviceName(req.headers.get('user-agent') ?? ''));
@@ -1232,7 +1332,8 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
           removeSubscription(me.id, { endpoint: String(body.endpoint ?? '') });
           return json({ ok: true });
         case '/internal/api/push/test':
-          if (!allow(`push-test:${me.id}`, 5, 10 * MINUTE)) return json({ error: 'That was enough tests for now.' }, 429);
+          if (!allow(`push-test:${me.id}`, 5, 10 * MINUTE))
+            return json({ error: 'That was enough tests for now.' }, 429);
           return json(testPush(me.id));
       }
     }
@@ -1245,7 +1346,8 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
   }
 
   if (!me) return path === '/internal' ? page(welcome()) : redirect('/internal');
-  if (me.role === 'pending') return path === '/internal' ? page(waiting(me)) : redirect('/internal');
+  if (me.role === 'pending')
+    return path === '/internal' ? page(waiting(me)) : redirect('/internal');
 
   // -- Approved people --
   const name = me.username;
@@ -1258,10 +1360,7 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
       return page(historyPage(me));
     case '/internal/stats':
       return page(
-        statsPage(
-          url,
-          `<p style="margin:0 0 1rem"><a href="/internal">← ROAR internal</a></p>`,
-        ),
+        statsPage(url, `<p style="margin:0 0 1rem"><a href="/internal">← ROAR internal</a></p>`),
       );
     case '/internal/account':
       return page(accountPage(me));
@@ -1272,9 +1371,24 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
   const noticePath = /^\/internal\/notices\/(\d+)$/.exec(path);
   if (noticePath && !post) {
     const n = noticeById(me.id, Number(noticePath[1]));
-    if (!n) return page(frame('Not found', '<div class="card"><h1>Not found</h1><p>This note does not exist, or it is someone else\'s. <a href="/internal/notices">Your notes</a></p></div>', me), 404);
+    if (!n)
+      return page(
+        frame(
+          'Not found',
+          '<div class="card"><h1>Not found</h1><p>This note does not exist, or it is someone else\'s. <a href="/internal/notices">Your notes</a></p></div>',
+          me,
+        ),
+        404,
+      );
     const via = (url.searchParams.get('via') ?? '').replace(/[^a-z]/g, '').slice(0, 12);
-    if (!n.read_at || via) log(me.username, 'opens note', n.id, via ? `via ${via}` : '', `(${deviceName(req.headers.get('user-agent') ?? '')})`);
+    if (!n.read_at || via)
+      log(
+        me.username,
+        'opens note',
+        n.id,
+        via ? `via ${via}` : '',
+        `(${deviceName(req.headers.get('user-agent') ?? '')})`,
+      );
     if (!n.read_at) markRead(me.id, n.id);
     return page(noticePage(me, n));
   }
@@ -1283,7 +1397,15 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
     return redirect('/internal');
   }
 
-  if (post && ['/internal/tasks/toggle', '/internal/tasks/take', '/internal/tasks/comment', '/internal/tasks/due'].includes(path)) {
+  if (
+    post &&
+    [
+      '/internal/tasks/toggle',
+      '/internal/tasks/take',
+      '/internal/tasks/comment',
+      '/internal/tasks/due',
+    ].includes(path)
+  ) {
     const form = await readForm(req);
     const line = Number(form.line);
     const v = form.v ?? '';
@@ -1295,30 +1417,40 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
     if (path === '/internal/tasks/due' && due !== null && !isDay(due)) return redirect(to);
     let summary = '';
     let anchor = '';
-    const result = await update('TODO.md', name, () => summary || 'Tasks', (text) => {
-      const r =
-        path === '/internal/tasks/toggle'
-          ? toggleTask(text, line, v, note ? { author, text: note } : undefined)
-          : path === '/internal/tasks/take'
-            ? assignTask(text, line, v, author)
-            : path === '/internal/tasks/due'
-              ? setDue(text, line, v, due)
-              : addComment(text, line, v, author, note);
-      if ('error' in r) return { error: r.error ?? 'Not saved.' };
-      const task = r.task;
-      anchor = task.id;
-      summary =
-        path === '/internal/tasks/toggle'
-          ? `${task.done ? 'Done' : 'Not done after all'}: ${task.text}${task.done && note ? ` · ${note}` : ''}`
-          : path === '/internal/tasks/take'
-            ? `${name} takes: ${task.text}`
-            : path === '/internal/tasks/due'
-              ? `${due ? `Due ${due}` : 'No deadline'}: ${task.text}`
-              : `${name} on "${task.text}": ${note}`;
-      return r.text;
-    });
+    const result = await update(
+      'TODO.md',
+      name,
+      () => summary || 'Tasks',
+      (text) => {
+        const r =
+          path === '/internal/tasks/toggle'
+            ? toggleTask(text, line, v, note ? { author, text: note } : undefined)
+            : path === '/internal/tasks/take'
+              ? assignTask(text, line, v, author)
+              : path === '/internal/tasks/due'
+                ? setDue(text, line, v, due)
+                : addComment(text, line, v, author, note);
+        if ('error' in r) return { error: r.error ?? 'Not saved.' };
+        const task = r.task;
+        anchor = task.id;
+        summary =
+          path === '/internal/tasks/toggle'
+            ? `${task.done ? 'Done' : 'Not done after all'}: ${task.text}${task.done && note ? ` · ${note}` : ''}`
+            : path === '/internal/tasks/take'
+              ? `${name} takes: ${task.text}`
+              : path === '/internal/tasks/due'
+                ? `${due ? `Due ${due}` : 'No deadline'}: ${task.text}`
+                : `${name} on "${task.text}": ${note}`;
+        return r.text;
+      },
+    );
     if ('error' in result) return page(tasksPage(me, url, { ok: false, text: result.error }), 409);
-    if (summary) log(name, path.split('/').pop(), mentions(note).length ? `(mentions ${mentions(note).join(', ')})` : '');
+    if (summary)
+      log(
+        name,
+        path.split('/').pop(),
+        mentions(note).length ? `(mentions ${mentions(note).join(', ')})` : '',
+      );
     void scanWorkspace();
     return redirect(to.startsWith('/internal/tasks') && anchor ? `${to}#task-${anchor}` : to);
   }
@@ -1326,14 +1458,24 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
   if (post && path === '/internal/tasks/add') {
     const form = await readForm(req);
     const text = (form.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    const section = ((form.section || form.new_section) ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const section = ((form.section || form.new_section) ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80);
     const who = (form.who ?? '').trim().toLowerCase();
     const due = /^\d{4}-\d{2}-\d{2}$/.test(form.due ?? '') ? form.due : '';
     if (!text) return page(tasksPage(me, url, { ok: false, text: 'Write what the task is.' }), 400);
-    if (!section) return page(tasksPage(me, url, { ok: false, text: 'Choose a section, or name a new one.' }), 400);
-    if (who && !/^[a-z0-9][a-z0-9._-]*$/.test(who)) return page(tasksPage(me, url, { ok: false, text: 'That person does not exist.' }), 400);
+    if (!section)
+      return page(
+        tasksPage(me, url, { ok: false, text: 'Choose a section, or name a new one.' }),
+        400,
+      );
+    if (who && !/^[a-z0-9][a-z0-9._-]*$/.test(who))
+      return page(tasksPage(me, url, { ok: false, text: 'That person does not exist.' }), 400);
     const line = `- [ ] ${text}${who ? ` @${who}` : ''}${due ? ` due:${due}` : ''}`;
-    const result = await update('TODO.md', name, `Add task: ${text}`, (current) => addTask(current, section, line));
+    const result = await update('TODO.md', name, `Add task: ${text}`, (current) =>
+      addTask(current, section, line),
+    );
     if ('error' in result) return page(tasksPage(me, url, { ok: false, text: result.error }), 500);
     log(name, 'adds a task');
     void scanWorkspace();
@@ -1347,14 +1489,18 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
     const form = await readForm(req);
     const file = editable[which]!;
     const text = (form.text ?? '').replace(/\r\n?/g, '\n');
-    if (text.length > 500_000) return page(editPage(me, which, { ok: false, text: 'That is too long.' }, text), 400);
+    if (text.length > 500_000)
+      return page(editPage(me, which, { ok: false, text: 'That is too long.' }, text), 400);
     const message = (form.message ?? '').trim() || `Edit ${file}`;
     const result = await update(file, name, message, (current) =>
       version(current) === form.base
         ? text
-        : { error: `${file} changed while you were editing. Your text is below; the saved version is in the list of changes. Copy what you need, reload, and edit again.` },
+        : {
+            error: `${file} changed while you were editing. Your text is below; the saved version is in the list of changes. Copy what you need, reload, and edit again.`,
+          },
     );
-    if ('error' in result) return page(editPage(me, which, { ok: false, text: result.error }, text), 409);
+    if ('error' in result)
+      return page(editPage(me, which, { ok: false, text: result.error }, text), 409);
     log(name, 'edits', file);
     void scanWorkspace();
     return redirect(which === 'tasks' ? '/internal/tasks' : '/internal/history');
@@ -1390,8 +1536,17 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
       error = removePerson(id);
       if (!error) log(name, 'removes', target.username);
     }
-    return error ? page(peoplePage(me, { ok: false, text: error }), 400) : redirect('/internal/people');
+    return error
+      ? page(peoplePage(me, { ok: false, text: error }), 400)
+      : redirect('/internal/people');
   }
 
-  return page(frame('Not found', '<div class="card"><h1>Not found</h1><p>This page does not exist.</p></div>', me), 404);
+  return page(
+    frame(
+      'Not found',
+      '<div class="card"><h1>Not found</h1><p>This page does not exist.</p></div>',
+      me,
+    ),
+    404,
+  );
 }

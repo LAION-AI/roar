@@ -55,7 +55,8 @@ type ServerLike = { requestIP(request: Request): { address: string } | null };
 
 const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z0-9-]{2,}$/i;
 // Domains reserved for examples and tests (RFC 2606, RFC 6761): no mail can ever arrive there.
-const RESERVED = /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:example|invalid|localhost|test))$/i;
+const RESERVED =
+  /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:example|invalid|localhost|test))$/i;
 function normalizeEmail(raw: string) {
   const email = raw.trim();
   return email.length <= 254 && EMAIL.test(email) && !RESERVED.test(email) ? email : null;

@@ -41,15 +41,15 @@ program with its data in one SQLite file, sending through LAION's own mail serve
 
 On `bude`, as the systemd service `roar-news` (user `roar-news`):
 
-| What           | Where                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| Program        | `/mnt/md3/laion-roar/newsletter/bin/roar-news` (one file, built with Bun)                  |
+| What           | Where                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| Program        | `/mnt/md3/laion-roar/newsletter/bin/roar-news` (one file, built with Bun)                                   |
 | Data           | `/mnt/md3/laion-roar/newsletter/data/` (`news.db`, `admin-token`, `stats-token`, `push-key.json`), mode 700 |
-| Workspace      | `/mnt/md3/laion-roar/newsletter/data/internal/`: git repository with TODO.md, HISTORY.md   |
-| Public part    | `127.0.0.1:8796`: `/subscribe`, `/confirm`, `/unsubscribe`, `/health`, `/stats/<token>`, `/internal` |
-| Admin page     | `127.0.0.1:8797`: only through an SSH tunnel, never public                                 |
-| Logs           | `journalctl -u roar-news`                                                                  |
-| Service config | `/etc/systemd/system/roar-news.service` (from `roar-news.service` here)                    |
+| Workspace      | `/mnt/md3/laion-roar/newsletter/data/internal/`: git repository with TODO.md, HISTORY.md                    |
+| Public part    | `127.0.0.1:8796`: `/subscribe`, `/confirm`, `/unsubscribe`, `/health`, `/stats/<token>`, `/internal`        |
+| Admin page     | `127.0.0.1:8797`: only through an SSH tunnel, never public                                                  |
+| Logs           | `journalctl -u roar-news`                                                                                   |
+| Service config | `/etc/systemd/system/roar-news.service` (from `roar-news.service` here)                                     |
 
 Both ports listen on 127.0.0.1 only.
 

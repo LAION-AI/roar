@@ -73,7 +73,18 @@ export const SESSION_DAYS = 30;
 const CHALLENGE_MS = 5 * 60 * 1000;
 
 // Names people cannot take: "claude" stands for the AI in TODO.md, the others would confuse.
-const RESERVED = new Set(['claude', 'admin', 'admins', 'root', 'everyone', 'all', 'unassigned', 'organizers', 'roar', 'laion']);
+const RESERVED = new Set([
+  'claude',
+  'admin',
+  'admins',
+  'root',
+  'everyone',
+  'all',
+  'unassigned',
+  'organizers',
+  'roar',
+  'laion',
+]);
 export const USERNAME_RULE = '2 to 32 letters, digits, dots, dashes or underscores';
 export function checkUsername(raw: string): string | null {
   const name = raw.trim();
@@ -97,9 +108,11 @@ export const allPeople = () =>
     )
     .all() as (Person & { passkeys: number })[];
 export const approvedNames = () =>
-  (db.query("SELECT username FROM people WHERE role != 'pending' ORDER BY username").all() as {
-    username: string;
-  }[]).map((r) => r.username);
+  (
+    db.query("SELECT username FROM people WHERE role != 'pending' ORDER BY username").all() as {
+      username: string;
+    }[]
+  ).map((r) => r.username);
 export const pendingCount = () =>
   (db.query("SELECT count(*) AS n FROM people WHERE role = 'pending'").get() as { n: number }).n;
 const adminCount = () =>
@@ -122,7 +135,8 @@ export function setRole(id: number, role: Role, by: string): string | null {
 export function removePerson(id: number): string | null {
   const person = personById(id);
   if (!person) return null;
-  if (person.role === 'admin' && adminCount() <= 1) return 'There must always be at least one admin.';
+  if (person.role === 'admin' && adminCount() <= 1)
+    return 'There must always be at least one admin.';
   db.query('DELETE FROM people WHERE id = $id').run({ id });
   return null;
 }
@@ -158,9 +172,12 @@ export function sessionPerson(id: string | null): Person | null {
 export const endSession = (id: string | null) => {
   if (id) db.query('DELETE FROM people_sessions WHERE id_hash = $h').run({ h: hash(id) });
 };
-setInterval(() => {
-  db.query('DELETE FROM people_sessions WHERE expires_at < $t').run({ t: now() });
-}, 60 * 60 * 1000);
+setInterval(
+  () => {
+    db.query('DELETE FROM people_sessions WHERE expires_at < $t').run({ t: now() });
+  },
+  60 * 60 * 1000,
+);
 
 // ---- WebAuthn ----
 
@@ -180,7 +197,9 @@ setInterval(() => {
 function challengeOf(response: { response?: { clientDataJSON?: unknown } }) {
   try {
     const raw = String(response?.response?.clientDataJSON ?? '');
-    const data = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as { challenge?: unknown };
+    const data = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
+      challenge?: unknown;
+    };
     return typeof data.challenge === 'string' ? data.challenge : '';
   } catch {
     return '';
@@ -239,9 +258,16 @@ export async function addPasskeyOptions(party: Party, person: Person) {
     party,
     person.username,
     person.user_handle,
-    existing.map((k) => ({ id: k.id, transports: k.transports ? JSON.parse(k.transports) : undefined })),
+    existing.map((k) => ({
+      id: k.id,
+      transports: k.transports ? JSON.parse(k.transports) : undefined,
+    })),
   );
-  challenges.set(options.challenge, { kind: 'add', personId: person.id, expires: Date.now() + CHALLENGE_MS });
+  challenges.set(options.challenge, {
+    kind: 'add',
+    personId: person.id,
+    expires: Date.now() + CHALLENGE_MS,
+  });
   return { options };
 }
 
@@ -252,7 +278,8 @@ export async function finishRegistration(
   signedIn: Person | null,
 ): Promise<{ person: Person } | { error: string }> {
   const taken = takeChallenge(response);
-  if (!taken || taken.entry.kind === 'login') return { error: 'This attempt expired. Please try again.' };
+  if (!taken || taken.entry.kind === 'login')
+    return { error: 'This attempt expired. Please try again.' };
   const { entry } = taken;
   if (entry.kind === 'add' && signedIn?.id !== entry.personId)
     return { error: 'Sign in again, then add the passkey.' };
@@ -275,7 +302,8 @@ export async function finishRegistration(
 
   let personId: number;
   if (entry.kind === 'signup') {
-    if (personByName(entry.username)) return { error: 'That username was just taken. Choose another one.' };
+    if (personByName(entry.username))
+      return { error: 'That username was just taken. Choose another one.' };
     const result = db
       .query(
         `INSERT INTO people (username, user_handle, role, note, created_at, created_ip)
@@ -304,7 +332,10 @@ export async function finishRegistration(
 
 /** Options for signing in: any passkey of this site (the browser offers the saved ones). */
 export async function loginOptions(party: Party): Promise<PublicKeyCredentialRequestOptionsJSON> {
-  const options = await generateAuthenticationOptions({ rpID: party.rpID, userVerification: 'required' });
+  const options = await generateAuthenticationOptions({
+    rpID: party.rpID,
+    userVerification: 'required',
+  });
   challenges.set(options.challenge, { kind: 'login', expires: Date.now() + CHALLENGE_MS });
   return options;
 }
@@ -314,10 +345,11 @@ export async function finishLogin(
   response: AuthenticationResponseJSON,
 ): Promise<{ person: Person } | { error: string }> {
   const taken = takeChallenge(response);
-  if (!taken || taken.entry.kind !== 'login') return { error: 'This attempt expired. Please try again.' };
-  const key = db.query('SELECT * FROM passkeys WHERE id = $id').get({ id: String(response?.id ?? '') }) as
-    | Passkey
-    | null;
+  if (!taken || taken.entry.kind !== 'login')
+    return { error: 'This attempt expired. Please try again.' };
+  const key = db
+    .query('SELECT * FROM passkeys WHERE id = $id')
+    .get({ id: String(response?.id ?? '') }) as Passkey | null;
   if (!key) return { error: 'This passkey is not registered here. Ask for access first.' };
   let verification;
   try {

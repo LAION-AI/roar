@@ -56,8 +56,15 @@ const peopleColumns = db.query('PRAGMA table_info(people)').all() as { name: str
 if (!peopleColumns.some((c) => c.name === 'notify_off'))
   db.exec("ALTER TABLE people ADD COLUMN notify_off TEXT NOT NULL DEFAULT ''");
 // Each note has its own page: the task it is about, the words that caused it, read or not.
-const noticeColumns = (db.query('PRAGMA table_info(notices)').all() as { name: string }[]).map((c) => c.name);
-for (const [column, type] of [['task_id', 'TEXT'], ['quote', 'TEXT'], ['read_at', 'TEXT'], ['pushed_at', 'TEXT']] as const)
+const noticeColumns = (db.query('PRAGMA table_info(notices)').all() as { name: string }[]).map(
+  (c) => c.name,
+);
+for (const [column, type] of [
+  ['task_id', 'TEXT'],
+  ['quote', 'TEXT'],
+  ['read_at', 'TEXT'],
+  ['pushed_at', 'TEXT'],
+] as const)
   if (!noticeColumns.includes(column)) db.exec(`ALTER TABLE notices ADD COLUMN ${column} ${type}`);
 
 // ---- What people can be notified about ----
@@ -93,25 +100,49 @@ export type StoredNotice = {
 };
 
 export const notifyOff = (personId: number) =>
-  ((db.query('SELECT notify_off FROM people WHERE id = $id').get({ id: personId }) as { notify_off: string } | null)
-    ?.notify_off ?? '')
+  (
+    (
+      db.query('SELECT notify_off FROM people WHERE id = $id').get({ id: personId }) as {
+        notify_off: string;
+      } | null
+    )?.notify_off ?? ''
+  )
     .split(',')
     .filter(Boolean) as Kind[];
 export const setNotifyOff = (personId: number, kinds: Kind[]) =>
-  db.query('UPDATE people SET notify_off = $off WHERE id = $id').run({ id: personId, off: kinds.join(',') });
+  db
+    .query('UPDATE people SET notify_off = $off WHERE id = $id')
+    .run({ id: personId, off: kinds.join(',') });
 
 const stored = (row: Record<string, unknown> | null): StoredNotice | null =>
-  row ? ({ ...row, quote: row.quote ? (JSON.parse(String(row.quote)) as Quote) : null } as StoredNotice) : null;
+  row
+    ? ({
+        ...row,
+        quote: row.quote ? (JSON.parse(String(row.quote)) as Quote) : null,
+      } as StoredNotice)
+    : null;
 
 export const noticesFor = (personId: number, limit = 10, unreadOnly = false) =>
-  (db
-    .query(`SELECT * FROM notices WHERE person_id = $id ${unreadOnly ? 'AND read_at IS NULL' : ''} ORDER BY id DESC LIMIT $limit`)
-    .all({ id: personId, limit }) as Record<string, unknown>[]).map((r) => stored(r)!);
+  (
+    db
+      .query(
+        `SELECT * FROM notices WHERE person_id = $id ${unreadOnly ? 'AND read_at IS NULL' : ''} ORDER BY id DESC LIMIT $limit`,
+      )
+      .all({ id: personId, limit }) as Record<string, unknown>[]
+  ).map((r) => stored(r)!);
 /** One of the person's own notes (nobody sees another person's). */
 export const noticeById = (personId: number, id: number) =>
-  stored(db.query('SELECT * FROM notices WHERE person_id = $p AND id = $id').get({ p: personId, id }) as Record<string, unknown> | null);
+  stored(
+    db
+      .query('SELECT * FROM notices WHERE person_id = $p AND id = $id')
+      .get({ p: personId, id }) as Record<string, unknown> | null,
+  );
 export const unreadCount = (personId: number) =>
-  (db.query('SELECT count(*) AS n FROM notices WHERE person_id = $p AND read_at IS NULL').get({ p: personId }) as { n: number }).n;
+  (
+    db
+      .query('SELECT count(*) AS n FROM notices WHERE person_id = $p AND read_at IS NULL')
+      .get({ p: personId }) as { n: number }
+  ).n;
 /**
  * The note last pushed to the person, if that was in the last two minutes and it is still unread:
  * where the app goes when it starts (a tapped notification may open the app at its start page
@@ -119,15 +150,23 @@ export const unreadCount = (personId: number) =>
  */
 export function freshlyPushed(personId: number, seconds = 120) {
   const last = db
-    .query('SELECT id, read_at FROM notices WHERE person_id = $p AND pushed_at > $since ORDER BY pushed_at DESC, id DESC LIMIT 1')
-    .get({ p: personId, since: new Date(Date.now() - seconds * 1000).toISOString() }) as { id: number; read_at: string | null } | null;
+    .query(
+      'SELECT id, read_at FROM notices WHERE person_id = $p AND pushed_at > $since ORDER BY pushed_at DESC, id DESC LIMIT 1',
+    )
+    .get({ p: personId, since: new Date(Date.now() - seconds * 1000).toISOString() }) as {
+    id: number;
+    read_at: string | null;
+  } | null;
   return last && !last.read_at ? last.id : null;
 }
-const markPushed = (id: number | bigint) => db.query('UPDATE notices SET pushed_at = $t WHERE id = $id').run({ t: now(), id: Number(id) });
+const markPushed = (id: number | bigint) =>
+  db.query('UPDATE notices SET pushed_at = $t WHERE id = $id').run({ t: now(), id: Number(id) });
 
 export const markRead = (personId: number, id?: number) =>
   db
-    .query(`UPDATE notices SET read_at = $t WHERE person_id = $p AND read_at IS NULL ${id === undefined ? '' : 'AND id = $id'}`)
+    .query(
+      `UPDATE notices SET read_at = $t WHERE person_id = $p AND read_at IS NULL ${id === undefined ? '' : 'AND id = $id'}`,
+    )
     .run({ t: now(), p: personId, ...(id === undefined ? {} : { id }) });
 
 // ---- Web Push ----
@@ -150,13 +189,28 @@ const concat = (...parts: Uint8Array[]): Bytes => {
 // The service's signing key (VAPID), made once; browsers tie each subscription to its public key.
 const keyFile = join(dataDir, 'push-key.json');
 if (!existsSync(keyFile)) {
-  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  writeFileSync(keyFile, `${JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey))}\n`, { mode: 0o600 });
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+    'sign',
+    'verify',
+  ]);
+  writeFileSync(
+    keyFile,
+    `${JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey))}\n`,
+    { mode: 0o600 },
+  );
 }
 const jwk = JSON.parse(readFileSync(keyFile, 'utf8')) as webcrypto.JsonWebKey;
-const signingKey = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+const signingKey = await crypto.subtle.importKey(
+  'jwk',
+  jwk,
+  { name: 'ECDSA', namedCurve: 'P-256' },
+  false,
+  ['sign'],
+);
 /** The public key browsers need to subscribe (applicationServerKey), base64url. */
-export const pushPublicKey = b64u(concat(new Uint8Array([4]), fromB64u(jwk.x ?? ''), fromB64u(jwk.y ?? '')));
+export const pushPublicKey = b64u(
+  concat(new Uint8Array([4]), fromB64u(jwk.x ?? ''), fromB64u(jwk.y ?? '')),
+);
 
 async function vapid(endpoint: string) {
   const header = b64u(utf8(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
@@ -169,27 +223,49 @@ async function vapid(endpoint: string) {
       }),
     ),
   );
-  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signingKey, utf8(`${header}.${claims}`));
+  const signature = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    signingKey,
+    utf8(`${header}.${claims}`),
+  );
   return `vapid t=${header}.${claims}.${b64u(signature)}, k=${pushPublicKey}`;
 }
 
 async function hkdf(salt: Bytes, ikm: Bytes, info: Bytes, bytes: number) {
   const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, bytes * 8));
+  return new Uint8Array(
+    await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, bytes * 8),
+  );
 }
 
 /** Encrypt a message for one device: RFC 8291 with the aes128gcm content coding (RFC 8188). */
 export async function encrypt(payload: Bytes, p256dh: Bytes, auth: Bytes) {
-  const device = await crypto.subtle.importKey('raw', p256dh, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-  const local = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const device = await crypto.subtle.importKey(
+    'raw',
+    p256dh,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    [],
+  );
+  const local = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
+    'deriveBits',
+  ]);
   const localPublic = new Uint8Array(await crypto.subtle.exportKey('raw', local.publicKey));
-  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: device }, local.privateKey, 256));
+  const shared = new Uint8Array(
+    await crypto.subtle.deriveBits({ name: 'ECDH', public: device }, local.privateKey, 256),
+  );
   const ikm = await hkdf(auth, shared, concat(utf8('WebPush: info\0'), p256dh, localPublic), 32);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const cek = await hkdf(salt, ikm, utf8('Content-Encoding: aes128gcm\0'), 16);
   const nonce = await hkdf(salt, ikm, utf8('Content-Encoding: nonce\0'), 12);
   const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, concat(payload, new Uint8Array([2]))));
+  const sealed = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce },
+      key,
+      concat(payload, new Uint8Array([2])),
+    ),
+  );
   const header = new Uint8Array(21);
   header.set(salt);
   new DataView(header.buffer).setUint32(16, 4096);
@@ -198,7 +274,8 @@ export async function encrypt(payload: Bytes, p256dh: Bytes, auth: Bytes) {
 }
 
 // Only the browsers' push services: the server never posts to an address a member made up.
-const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+const PUSH_HOSTS =
+  /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
 const testOrigin = process.env.PUSH_TEST_ORIGIN ?? ''; // tests only, never set on the server
 export function pushEndpointOk(endpoint: string) {
   try {
@@ -210,21 +287,36 @@ export function pushEndpointOk(endpoint: string) {
   }
 }
 
-type Subscription = { id: number; endpoint: string; person_id: number; p256dh: string; auth: string; device: string | null; created_at: string; last_ok_at: string | null };
+type Subscription = {
+  id: number;
+  endpoint: string;
+  person_id: number;
+  p256dh: string;
+  auth: string;
+  device: string | null;
+  created_at: string;
+  last_ok_at: string | null;
+};
 
 export const subscriptionsOf = (personId: number) =>
-  db.query('SELECT * FROM push_subscriptions WHERE person_id = $id ORDER BY id').all({ id: personId }) as Subscription[];
+  db
+    .query('SELECT * FROM push_subscriptions WHERE person_id = $id ORDER BY id')
+    .all({ id: personId }) as Subscription[];
 export const knowsEndpoint = (personId: number, endpoint: string) =>
-  !!db.query('SELECT 1 FROM push_subscriptions WHERE person_id = $p AND endpoint = $e').get({ p: personId, e: endpoint });
+  !!db
+    .query('SELECT 1 FROM push_subscriptions WHERE person_id = $p AND endpoint = $e')
+    .get({ p: personId, e: endpoint });
 
 export function saveSubscription(person: Person, input: unknown, device: string): string | null {
   const sub = (input ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
   const endpoint = String(sub.endpoint ?? '');
   const p256dh = String(sub.keys?.p256dh ?? '');
   const auth = String(sub.keys?.auth ?? '');
-  if (endpoint.length > 1000 || !pushEndpointOk(endpoint)) return "This browser's push service is not supported here.";
+  if (endpoint.length > 1000 || !pushEndpointOk(endpoint))
+    return "This browser's push service is not supported here.";
   const key = fromB64u(p256dh);
-  if (key.length !== 65 || key[0] !== 4 || fromB64u(auth).length !== 16) return 'The browser sent an unusable subscription.';
+  if (key.length !== 65 || key[0] !== 4 || fromB64u(auth).length !== 16)
+    return 'The browser sent an unusable subscription.';
   const others = subscriptionsOf(person.id).filter((s) => s.endpoint !== endpoint);
   if (others.length >= 10) return 'Ten devices get notifications already. Remove one first.';
   db.query(
@@ -243,18 +335,46 @@ export const removeSubscription = (personId: number, where: { endpoint?: string;
 /** "Chrome on Android", "Safari on iPhone": enough to tell one's devices apart. */
 export function deviceName(userAgent: string) {
   const ua = userAgent;
-  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
-    : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS'
-    : /Linux/.test(ua) ? 'Linux' : 'a device';
-  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /OPR\//.test(ua) ? 'Opera'
-    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  const os = /iPhone/.test(ua)
+    ? 'iPhone'
+    : /iPad/.test(ua)
+      ? 'iPad'
+      : /Android/.test(ua)
+        ? 'Android'
+        : /Macintosh|Mac OS X/.test(ua)
+          ? 'Mac'
+          : /Windows/.test(ua)
+            ? 'Windows'
+            : /CrOS/.test(ua)
+              ? 'ChromeOS'
+              : /Linux/.test(ua)
+                ? 'Linux'
+                : 'a device';
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /Firefox\//.test(ua)
+      ? 'Firefox'
+      : /OPR\//.test(ua)
+        ? 'Opera'
+        : /Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : '';
   return browser ? `${browser} on ${os}` : os;
 }
 
 type Sent = 'ok' | 'gone' | 'failed';
-async function sendPush(sub: Subscription, message: { title: string; body: string; url: string; tag: string; unread?: number }): Promise<Sent> {
+async function sendPush(
+  sub: Subscription,
+  message: { title: string; body: string; url: string; tag: string; unread?: number },
+): Promise<Sent> {
   try {
-    const body = await encrypt(utf8(JSON.stringify(message)), fromB64u(sub.p256dh), fromB64u(sub.auth));
+    const body = await encrypt(
+      utf8(JSON.stringify(message)),
+      fromB64u(sub.p256dh),
+      fromB64u(sub.auth),
+    );
     const res = await fetch(sub.endpoint, {
       method: 'POST',
       headers: {
@@ -274,10 +394,18 @@ async function sendPush(sub: Subscription, message: { title: string; body: strin
       return 'gone';
     }
     if (!res.ok) {
-      log('push refused:', res.status, (await res.text().catch(() => '')).slice(0, 200), sub.device);
+      log(
+        'push refused:',
+        res.status,
+        (await res.text().catch(() => '')).slice(0, 200),
+        sub.device,
+      );
       return 'failed';
     }
-    db.query('UPDATE push_subscriptions SET last_ok_at = $t WHERE id = $id').run({ t: now(), id: sub.id });
+    db.query('UPDATE push_subscriptions SET last_ok_at = $t WHERE id = $id').run({
+      t: now(),
+      id: sub.id,
+    });
     return 'ok';
   } catch (error) {
     log('push failed:', String(error), sub.device);
@@ -285,7 +413,8 @@ async function sendPush(sub: Subscription, message: { title: string; body: strin
   }
 }
 
-const short = (text: string, max = 180) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const short = (text: string, max = 180) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
 /** Record a notice for one person (once per key) and push it to their devices. */
 export async function notify(personId: number, notice: Notice) {
@@ -302,7 +431,9 @@ export async function notify(personId: number, notice: Notice) {
       body: short(notice.body, 300),
       url: notice.url,
       task: notice.task ?? null,
-      quote: notice.quote ? JSON.stringify({ ...notice.quote, text: short(notice.quote.text, 1000) }) : null,
+      quote: notice.quote
+        ? JSON.stringify({ ...notice.quote, text: short(notice.quote.text, 1000) })
+        : null,
       at: now(),
     });
   if (!added.changes || notifyOff(personId).includes(notice.kind)) return;
@@ -342,7 +473,12 @@ export function testPush(personId: number, delayMs = 10_000) {
       `INSERT INTO notices (person_id, kind, key, title, body, url, created_at)
        VALUES ($p, 'test', $key, 'Test note', $body, '/internal/account#notifications', $at)`,
     )
-    .run({ p: personId, key: `test:${Date.now()}`, body: 'Notifications work on this device. A tap on the notification opens this page.', at: now() });
+    .run({
+      p: personId,
+      key: `test:${Date.now()}`,
+      body: 'Notifications work on this device. A tap on the notification opens this page.',
+      at: now(),
+    });
   const message = {
     title: 'Test note',
     body: 'Notifications work on this device. Tap to open this note.',
@@ -363,8 +499,18 @@ export function testPush(personId: number, delayMs = 10_000) {
 
 const taskUrl = (t: Task) => `/internal/tasks?show=all#task-${t.id}`;
 const day = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+const words = (text: string) =>
+  new Set(
+    text
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2),
+  );
 function similar(a: string, b: string) {
   const x = words(a);
   const y = words(b);
@@ -400,9 +546,11 @@ export function taskEvents(beforeText: string, afterText: string, author: string
   const before = parseTasks(beforeText).tasks;
   const after = parseTasks(afterText).tasks;
   const pairs = pairTasks(before, after);
-  const commentKey = (c: { author: string | null; date: string | null; text: string }) => `${c.author}|${c.date}|${c.text}`;
+  const commentKey = (c: { author: string | null; date: string | null; text: string }) =>
+    `${c.author}|${c.date}|${c.text}`;
   const had = new Map<string, number>();
-  for (const t of before) for (const c of t.comments) had.set(commentKey(c), (had.get(commentKey(c)) ?? 0) + 1);
+  for (const t of before)
+    for (const c of t.comments) had.set(commentKey(c), (had.get(commentKey(c)) ?? 0) + 1);
   const seen = new Map<string, number>();
   const out: Event[] = [];
   for (const t of after) {
@@ -411,16 +559,31 @@ export function taskEvents(beforeText: string, afterText: string, author: string
     if (!t.done)
       for (const w of t.who)
         if (w !== author && !(old?.who ?? []).includes(w))
-          out.push({ to: w, notice: { kind: 'tasks', key: `assigned:${t.id}`, title: `${author} gives you a task`, body: `${t.text}${t.due ? ` · due ${day(t.due)}` : ''}`, url, task: t.id } });
+          out.push({
+            to: w,
+            notice: {
+              kind: 'tasks',
+              key: `assigned:${t.id}`,
+              title: `${author} gives you a task`,
+              body: `${t.text}${t.due ? ` · due ${day(t.due)}` : ''}`,
+              url,
+              task: t.id,
+            },
+          });
     if (!t.done && old && old.due !== t.due)
       for (const w of t.who)
-        if (w !== author && old.who.includes(w)) // people new on the task got "gives you a task", with the date
+        if (w !== author && old.who.includes(w))
+          // people new on the task got "gives you a task", with the date
           out.push({
             to: w,
             notice: {
               kind: 'tasks',
               key: `deadline:${t.id}:${t.due ?? `none:${old.due}`}`,
-              title: !t.due ? `${author} removes the deadline of your task` : old.due ? `${author} moves your deadline` : `${author} sets a deadline for your task`,
+              title: !t.due
+                ? `${author} removes the deadline of your task`
+                : old.due
+                  ? `${author} moves your deadline`
+                  : `${author} sets a deadline for your task`,
               body: `${t.text}${t.due ? ` · due ${day(t.due)}` : ''}${old.due ? ` (was ${day(old.due)})` : ''}`,
               url,
               task: t.id,
@@ -436,7 +599,18 @@ export function taskEvents(beforeText: string, afterText: string, author: string
     if (finished)
       for (const w of t.who)
         if (w !== author)
-          out.push({ to: w, notice: { kind: 'tasks', key: `done:${t.id}:${t.doneOn ?? ''}`, title: `${author} finished your task`, body: `${t.text}${note ? ` · "${note.text}"` : ''}`, url, task: t.id, quote: note ? { by: author, date: note.date, text: note.text } : undefined } });
+          out.push({
+            to: w,
+            notice: {
+              kind: 'tasks',
+              key: `done:${t.id}:${t.doneOn ?? ''}`,
+              title: `${author} finished your task`,
+              body: `${t.text}${note ? ` · "${note.text}"` : ''}`,
+              url,
+              task: t.id,
+              quote: note ? { by: author, date: note.date, text: note.text } : undefined,
+            },
+          });
     for (const c of fresh) {
       const by = c.author ?? author;
       const key = `comment:${version(`${t.id}|${commentKey(c)}`).slice(0, 12)}`;
@@ -444,11 +618,33 @@ export function taskEvents(beforeText: string, afterText: string, author: string
       // People on a finished task get "finished" with the note; nobody gets two notes for it.
       const named = mentions(c.text).filter((m) => m !== by && !(c === note && t.who.includes(m)));
       for (const m of named)
-        out.push({ to: m, notice: { kind: 'talk', key, title: `${by} mentions you`, body: `${c.text} · on: ${t.text}`, url, task: t.id, quote } });
+        out.push({
+          to: m,
+          notice: {
+            kind: 'talk',
+            key,
+            title: `${by} mentions you`,
+            body: `${c.text} · on: ${t.text}`,
+            url,
+            task: t.id,
+            quote,
+          },
+        });
       if (c === note) continue; // the people on the task got "finished", with this note
       for (const w of t.who)
         if (w !== by && !named.includes(w))
-          out.push({ to: w, notice: { kind: 'talk', key, title: `${by} comments on your task`, body: `${c.text} · on: ${t.text}`, url, task: t.id, quote } });
+          out.push({
+            to: w,
+            notice: {
+              kind: 'talk',
+              key,
+              title: `${by} comments on your task`,
+              body: `${c.text} · on: ${t.text}`,
+              url,
+              task: t.id,
+              quote,
+            },
+          });
     }
   }
   return out;
@@ -457,9 +653,17 @@ export function taskEvents(beforeText: string, afterText: string, author: string
 // ---- Watching the workspace, and deadlines ----
 
 const getState = (key: string) =>
-  (db.query('SELECT value FROM internal_state WHERE key = $key').get({ key }) as { value: string } | null)?.value ?? '';
+  (
+    db.query('SELECT value FROM internal_state WHERE key = $key').get({ key }) as {
+      value: string;
+    } | null
+  )?.value ?? '';
 const setState = (key: string, value: string) =>
-  db.query('INSERT INTO internal_state (key, value) VALUES ($key, $value) ON CONFLICT (key) DO UPDATE SET value = $value').run({ key, value });
+  db
+    .query(
+      'INSERT INTO internal_state (key, value) VALUES ($key, $value) ON CONFLICT (key) DO UPDATE SET value = $value',
+    )
+    .run({ key, value });
 
 async function scan() {
   try {
@@ -468,7 +672,11 @@ async function scan() {
     if (!current || seen === current) return;
     if (seen)
       for (const c of commitsSince(seen))
-        for (const e of taskEvents(fileAt(c.parent, 'TODO.md'), fileAt(c.hash, 'TODO.md'), c.author.toLowerCase()))
+        for (const e of taskEvents(
+          fileAt(c.parent, 'TODO.md'),
+          fileAt(c.hash, 'TODO.md'),
+          c.author.toLowerCase(),
+        ))
           await notifyName(e.to, e.notice);
     setState('seen_head', current);
   } catch (error) {
@@ -501,24 +709,48 @@ const recentlyAssigned = (name: string, taskId: string, at: Date) =>
       `SELECT 1 FROM notices n JOIN people p ON p.id = n.person_id
        WHERE p.username = $name AND n.key = $key AND n.created_at > $since`,
     )
-    .get({ name, key: `assigned:${taskId}`, since: new Date(at.getTime() - 12 * 3600_000).toISOString() });
+    .get({
+      name,
+      key: `assigned:${taskId}`,
+      since: new Date(at.getTime() - 12 * 3600_000).toISOString(),
+    });
 
 /** Remind the people on open tasks: three days before, on the day, and once when overdue. */
 export async function remindDeadlines(at = new Date()) {
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(at));
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Berlin',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(at),
+  );
   if (hour < 8 || hour >= 21) return; // not at night
   const today = Date.parse(berlinDay(at));
   for (const t of parseTasks(read('TODO.md')).tasks) {
     if (t.done || !t.due || !t.who.length) continue;
     const days = Math.round((Date.parse(t.due) - today) / 86_400_000);
-    const stage = days < -7 ? null : days < 0 ? 'late' : days === 0 ? 'today' : days <= 3 ? 'soon' : null;
+    const stage =
+      days < -7 ? null : days < 0 ? 'late' : days === 0 ? 'today' : days <= 3 ? 'soon' : null;
     if (!stage) continue;
     const title =
-      stage === 'late' ? `Overdue since ${day(t.due)}` : stage === 'today' ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days} days`;
+      stage === 'late'
+        ? `Overdue since ${day(t.due)}`
+        : stage === 'today'
+          ? 'Due today'
+          : days === 1
+            ? 'Due tomorrow'
+            : `Due in ${days} days`;
     for (const w of t.who) {
       // Just given the task (with its due date in the note)? Then "due soon" can wait a while.
       if (stage === 'soon' && recentlyAssigned(w, t.id, at)) continue;
-      await notifyName(w, { kind: 'due', key: `due:${stage}:${t.id}:${t.due}`, title, body: t.text, url: taskUrl(t), task: t.id });
+      await notifyName(w, {
+        kind: 'due',
+        key: `due:${stage}:${t.id}:${t.due}`,
+        title,
+        body: t.text,
+        url: taskUrl(t),
+        task: t.id,
+      });
     }
   }
 }

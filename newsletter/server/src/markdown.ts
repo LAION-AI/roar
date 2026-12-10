@@ -53,7 +53,10 @@ export function render(source: string, options: { headingOffset?: number } = {})
     if (heading) {
       const level = Math.min(6, (heading[1] ?? '#').length + offset);
       const text = heading[2] ?? '';
-      const id = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const id = text
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
       out.push(`<h${level} id="${id}">${inline(text)}</h${level}>`);
       i++;
       continue;
@@ -67,7 +70,8 @@ export function render(source: string, options: { headingOffset?: number } = {})
       const head = cells(line);
       i += 2;
       const rows: string[][] = [];
-      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i] ?? '')) rows.push(cells(lines[i++] ?? ''));
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i] ?? ''))
+        rows.push(cells(lines[i++] ?? ''));
       out.push(
         `<div class="scroll"><table><thead><tr>${head.map((h) => `<th>${inline(h)}</th>`).join('')}</tr></thead><tbody>${rows
           .map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`)
@@ -77,7 +81,8 @@ export function render(source: string, options: { headingOffset?: number } = {})
     }
     if (/^>\s?/.test(line)) {
       const quote: string[] = [];
-      while (i < lines.length && /^>\s?/.test(lines[i] ?? '')) quote.push((lines[i++] ?? '').replace(/^>\s?/, ''));
+      while (i < lines.length && /^>\s?/.test(lines[i] ?? ''))
+        quote.push((lines[i++] ?? '').replace(/^>\s?/, ''));
       out.push(`<blockquote>${render(quote.join('\n'), options)}</blockquote>`);
       continue;
     }
