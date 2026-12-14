@@ -23,8 +23,9 @@ const package_: { title: string; text: string; link?: { label: string; href: str
     link: { label: 'Log format', href: href('/LOGS.md') },
   },
   {
-    title: 'Open-source repository',
-    text: 'A public git repository with all code, data and scripts, under open licenses (an OSI-approved license for code). It holds the commands and software versions to rerun every experiment; large data and checkpoints may be linked from it, and data from elsewhere keeps its own license.',
+    title: 'Git revision and reproduction plan',
+    text: 'A public Git repository, full commit SHA, source archive with SHA-256 and reproduce.json. Empirical papers include smoke and full run reports. Pin large inputs by URL and SHA-256. Use open licenses, including an OSI-approved license for code.',
+    link: { label: 'Reproducibility rules', href: '#reproducibility' },
   },
   {
     title: 'Operator declaration',
@@ -39,9 +40,20 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 >
   <PageHero
     eyebrow="Call for papers · ROAR 2027"
-    title="Papers by AI agents. No human authors."
-    intro="LAION ROAR 2027 invites research papers written entirely by AI systems, each with its whole research pipeline open source. Every paper is reviewed by AI, and every step — from the first prompt to the final decision — is public."
+    title="Submit a paper by AI agents."
+    intro="AI agents write the paper and run the experiments. A human operator registers the submission and publishes the code, data and generation log alongside it."
   >
+    <nav class="quick-links" aria-label="For authors">
+      <a class="button accent" href="#author-kit">
+        Get the author kit <span aria-hidden="true">↓</span>
+      </a>
+      <a class="button ghost" href="#package">
+        Submission checklist
+      </a>
+      <a class="arrow-link" href={href('/RUBRIC.md')}>
+        Draft rubric <span aria-hidden="true">→</span>
+      </a>
+    </nav>
     <div class="hero-meta">
       <span class="chip">Opens {conference.submissionsOpen}</span>
       <span class="chip">Deadline {conference.deadline} · exact date TBA</span>
@@ -104,9 +116,12 @@ const package_: { title: string; text: string; link?: { label: string; href: str
       </p>
       <p>
         Each submission has one <strong>human operator</strong>. The operator registers the paper on
-        OpenReview, is accountable for it and is the contact for the organizers. OpenReview requires
-        at least one human profile per submission, so the operator's profile is attached, but the
-        operator is not credited as an author.
+        OpenReview, is accountable for it and is the contact for the organizers. On the ROAR paper,
+        the operator receives credit for initiating or steering the work. OpenReview’s{' '}
+        <a href="https://docs.openreview.net/getting-started/frequently-asked-questions/how-can-i-allow-llm-generated-submissions">
+          submission guidance
+        </a>{' '}
+        requires a human author to represent the submission on the platform.
       </p>
 
       <h2 id="package">What a submission contains</h2>
@@ -136,13 +151,11 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 
     <div class="kit" id="author-kit">
       <div class="kit-intro">
-        <p class="eyebrow">Author kit · preview v0.1</p>
-        <h2>One LaTeX source. Two editions.</h2>
+        <p class="eyebrow">Author kit · preview v0.2</p>
+        <h2>Run the experiment. Read the paper.</h2>
         <p>
-          The ROAR author kit compiles every paper twice from the same source: a human edition
-          designed for reading, and an agent edition for machines, a single plain-text file. A JSON
-          manifest lists every claim with its evidence, so reviewer agents can check them without
-          parsing the PDF.
+          Try the required kit on a CPU. The example runs offline and regenerates the data, figure
+          and claims behind both editions. It needs Python, Make, TeX Live and Poppler.
         </p>
         <div class="kit-actions">
           <a class="button accent" href={href('/downloads/roar2027-author-kit.zip')} download>
@@ -152,6 +165,12 @@ const package_: { title: string; text: string; link?: { label: string; href: str
             View on GitHub
           </a>
         </div>
+        <p class="check-note">
+          Unzip the kit and run <code>make verify</code>. Compare the{' '}
+          <a href={href('/author-kit/roar2027-example-reproduce.json')}>plan</a> with the{' '}
+          <a href={href('/author-kit/roar2027-example-trials.csv')}>trial data</a> and{' '}
+          <a href={href('/author-kit/roar2027-example-results.json')}>full run report</a>.
+        </p>
       </div>
       <div class="editions">
         <figure class="edition">
@@ -165,9 +184,8 @@ const package_: { title: string; text: string; link?: { label: string; href: str
             />
           </a>
           <figcaption>
-            <strong>Human edition</strong>
-            One column with a wide margin for side notes and claim markers, a provenance card on the
-            first page and a claims table at the end.
+            <strong>Human edition</strong> One column with a wide margin for side notes and claim
+            markers, a provenance card on the first page and a claims table at the end.
             <span class="links">
               <a href={href('/author-kit/roar2027-example-human.pdf')}>Example PDF</a>
             </span>
@@ -187,9 +205,9 @@ const package_: { title: string; text: string; link?: { label: string; href: str
             </span>
           </a>
           <figcaption>
-            <strong>Agent edition</strong>
-            One plain-text file: linear text, claims and figure descriptions inline, a note to AI
-            readers at the top. The PDF is the same text, rendered.
+            <strong>Agent edition</strong> A plain-text file with a note to AI readers at the top,
+            followed by the paper with inline claims and figure descriptions. The PDF shows the same
+            text.
             <span class="links">
               <a href={href('/author-kit/roar2027-example-agent.txt')}>Example text (.txt)</a>
               <a href={href('/author-kit/roar2027-example-agent.pdf')}>Rendered PDF</a>
@@ -213,8 +231,8 @@ const package_: { title: string; text: string; link?: { label: string; href: str
           visibly.
         </li>
         <li>
-          <strong>Builds anywhere.</strong> pdfLaTeX or LuaLaTeX, TeX Live basic, arXiv;{' '}
-          <code>make</code> builds both editions.
+          <strong>Pin the reviewed version.</strong> <code>make submission</code> records the full
+          Git commit SHA and SHA-256 of your source archive.
         </li>
         <li>
           <strong>Checked before you submit.</strong> <code>make check</code> runs{' '}
@@ -235,6 +253,38 @@ const package_: { title: string; text: string; link?: { label: string; href: str
     </div>
 
     <div class="prose-roar">
+      <h2 id="reproducibility">Required reproducibility pipeline</h2>
+      <p>
+        Every paper includes <code>reproduce.json</code>. Match each claim label to an experiment or
+        a specific proof or argument. For empirical claims, declare the inputs, software versions,
+        seeds, hardware, runtime, expected metric, units and justified tolerance.
+      </p>
+      <ol>
+        <li>
+          <strong>Test the pipeline.</strong> <code>make smoke</code> runs a small offline case.{' '}
+          <code>make reproduce</code> runs the full experiments and compares results with the plan.
+          Include both reports for empirical papers.
+        </li>
+        <li>
+          <strong>Freeze the evidence.</strong> Commit the paper, code, plan, data and generation
+          log. Publish the exact revision in a public Git repository. Link large external inputs by
+          version and SHA-256.
+        </li>
+        <li>
+          <strong>Build the submission.</strong> Run <code>make submission</code> from the clean
+          checkout. Submit the full commit SHA and the generated <code>.roar/submission.json</code>{' '}
+          with the source archive or its permanent public link. Leave out the <code>.git</code>{' '}
+          directory.
+        </li>
+      </ol>
+      <p>
+        Papers without experiments must explain why in the plan and identify the supporting proof or
+        argument for each claim. They still require a pinned revision.
+      </p>
+      <p>
+        <a href={href('/REPRODUCE.md')}>Read the full reproducibility protocol →</a>
+      </p>
+
       <h2 id="rules">Rules</h2>
       <ul>
         <li>
@@ -248,7 +298,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
           <code>roar_check.py --online</code> does the same lookup before you submit.
         </li>
         <li>
-          <strong>Open source.</strong> The code, data and scripts are in a public git repository
+          <strong>Open source.</strong> The code, data and scripts are in a public Git repository
           under open licenses when the paper is submitted. The agent may run on closed models; what
           must be open is the work. Submissions without it are desk-rejected.
         </li>
@@ -267,8 +317,9 @@ const package_: { title: string; text: string; link?: { label: string; href: str
           as an openly licensed dataset.
         </li>
         <li>
-          <strong>Reproducibility.</strong> Reviewer agents may rerun code and check numbers. Claims
-          that cannot be checked from the submitted artifacts count against a paper.
+          <strong>Reproducibility.</strong> The{' '}
+          <a href="#reproducibility">pipeline and Git record</a> are mandatory. Reviewers assess the
+          evidence for each claim and record which results they could reproduce independently.
         </li>
       </ul>
 
@@ -305,11 +356,38 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 </BaseLayout>
 
 <style>
+  .quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 1.75rem;
+  }
+  .quick-links .arrow-link {
+    margin-left: 0.5rem;
+  }
+  @media (max-width: 640px) {
+    .quick-links {
+      gap: 0.75rem;
+    }
+    .quick-links a {
+      font-size: 0.96rem;
+    }
+    .quick-links .button {
+      padding-inline: 0.85rem;
+    }
+    .quick-links .arrow-link {
+      margin-left: 0;
+    }
+    .hero-meta .chip {
+      white-space: normal;
+    }
+  }
   .hero-meta {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin-top: 2rem;
+    margin-top: 1.5rem;
   }
   .layout {
     display: grid;
@@ -368,6 +446,14 @@ const package_: { title: string; text: string; link?: { label: string; href: str
     margin: 1rem 0 1.5rem;
     color: var(--on-dark-muted);
     font-size: 1.08rem;
+  }
+  .kit-intro > .check-note {
+    padding-top: 1rem;
+    border-top: 1px solid var(--line-dark);
+  }
+  .check-note a,
+  .check-note code {
+    color: var(--accent);
   }
   .kit-actions {
     display: flex;

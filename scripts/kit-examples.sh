@@ -1,29 +1,41 @@
 #!/bin/sh
-# Build the author kit examples into public/author-kit/ for local development.
-# CI does the same in .github/workflows/author-kit.yml; these files are not committed.
+# Build the same verified example files and self-contained kit ZIP locally and in CI.
 set -eu
 cd "$(dirname "$0")/.."
-make -C author-kit
-mkdir -p public/author-kit
-cp author-kit/paper-human.pdf public/author-kit/roar2027-example-human.pdf
-cp author-kit/paper-agent.pdf public/author-kit/roar2027-example-agent.pdf
-if [ -f author-kit/paper-agent.txt ]; then
-  cp author-kit/paper-agent.txt public/author-kit/roar2027-example-agent.txt
+dest="$PWD/${1:-public}"
+out="$dest/author-kit"
+mkdir -p "$out" "$dest/downloads"
+cd author-kit
+if [ "${2:-}" = "--pin" ]; then
+  make verify ROAR_CHECK_FLAGS="--pin --strict"
 else
-  echo "No paper-agent.txt (needs pdftotext): skipping the agent edition's text file" >&2
+  make verify
 fi
-cp author-kit/paper-agent.roar.json public/author-kit/roar2027-example.roar.json
-cp author-kit/generation-log.jsonl public/author-kit/roar2027-example-log.jsonl
+cp paper-human.pdf "$out/roar2027-example-human.pdf"
+cp paper-agent.pdf "$out/roar2027-example-agent.pdf"
+cp paper-agent.txt "$out/roar2027-example-agent.txt"
+cp paper-agent.roar.json "$out/roar2027-example.roar.json"
+cp generation-log.jsonl "$out/roar2027-example-log.jsonl"
+cp reproduce.json "$out/roar2027-example-reproduce.json"
+cp .roar/full.json "$out/roar2027-example-results.json"
+cp data/trials.csv "$out/roar2027-example-trials.csv"
 for edition in human agent; do
-  out="public/author-kit/example-$edition-p1.jpg"
-  if command -v pdftoppm >/dev/null 2>&1; then
-    pdftoppm -jpeg -jpegopt quality=82 -f 1 -l 1 -scale-to-x 640 -scale-to-y -1 -singlefile \
-      "author-kit/paper-$edition.pdf" "${out%.jpg}"
-  elif command -v sips >/dev/null 2>&1; then
-    sips -s format jpeg -s formatOptions 82 --resampleWidth 640 \
-      "author-kit/paper-$edition.pdf" --out "$out" >/dev/null
-  else
-    echo "No pdftoppm or sips: skipping $out" >&2
-  fi
+  pdftoppm -jpeg -jpegopt quality=82 -f 1 -l 1 -scale-to-x 640 -scale-to-y -1 -singlefile \
+    "paper-$edition.pdf" "$out/example-$edition-p1"
 done
-ls -la public/author-kit
+
+# An explicit allowlist keeps local files and Git metadata out of the published archive.
+# Start fresh so zip never carries removed files forward from an earlier build.
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+zip -X -q "$stage/kit.zip" .gitignore roar2027.cls paper.tex references.bib \
+  data/detection_rate.csv data/trials.csv data/findings.tex experiment.py environment.txt \
+  reproduce.json roar_reproduce.py Makefile build.sh agent-text.sh DEPENDS.txt README.md \
+  AGENTS.md RUBRIC.md LOGS.md REPRODUCE.md roar-log.schema.json roar_check.py generation-log.jsonl
+if [ "${2:-}" = "--pin" ]; then
+  # A release has a real commit. Keep its record separate from the author's own .roar/.
+  mkdir "$stage/example-snapshot"
+  cp .roar/submission.json .roar/source.tar "$stage/example-snapshot/"
+  (cd "$stage" && zip -X -q kit.zip example-snapshot/submission.json example-snapshot/source.tar)
+fi
+mv "$stage/kit.zip" "$dest/downloads/roar2027-author-kit.zip"

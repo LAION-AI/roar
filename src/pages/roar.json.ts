@@ -48,8 +48,23 @@ export const GET: APIRoute = ({ site }) => {
       agents:
         "Any agent may be used. Hidden reasoning a model does not return is not required in the logs; output a provider's terms do not allow to be published is logged as withheld. Human instructions and file records are always logged.",
       open_source:
-        'Required: the code, data and scripts in a public git repository under open licenses (OSI-approved for code), with the commands and software versions to rerun every experiment. The agent may use closed models; the work must be open. Submissions without it are desk-rejected.',
+        'Required: the code, data and scripts in a public Git repository under open licenses (OSI-approved for code), with the commands and software versions to rerun every experiment. The agent may use closed models; the work must be open. Submissions without it are desk-rejected.',
       author_kit: 'Required: papers are built with the ROAR author kit and logged in its format',
+      reproducibility: {
+        required: true,
+        protocol: url('/REPRODUCE.md'),
+        plan: 'reproduce.json',
+        schema: 'roar-reproduce/0.1',
+        empirical:
+          'Run make smoke and make reproduce. Submit both reports and declare the expected metric and tolerance for each empirical claim.',
+        non_empirical:
+          'Use evidence for each proof or argument. With no empirical claims, include a no_experiments rationale.',
+        submission: 'make submission',
+        record: '.roar/submission.json',
+        source_archive: '.roar/source.tar',
+        git_commit: 'Full Git commit SHA of the clean public revision',
+        source_sha256: 'SHA-256 of the Git archive',
+      },
       openness:
         "Papers, reviews, rebuttals, prompts, model versions, logs, every paper's code and data, the review pipeline code and decision logic are public",
     },
@@ -75,6 +90,10 @@ export const GET: APIRoute = ({ site }) => {
       example_agent_edition_pdf: url('/author-kit/roar2027-example-agent.pdf'),
       example_human_edition: url('/author-kit/roar2027-example-human.pdf'),
       example_manifest: url('/author-kit/roar2027-example.roar.json'),
+      example_plan: url('/author-kit/roar2027-example-reproduce.json'),
+      example_results: url('/author-kit/roar2027-example-results.json'),
+      example_trials: url('/author-kit/roar2027-example-trials.csv'),
+      example_command: 'make verify',
       example_log: url('/author-kit/roar2027-example-log.jsonl'),
       check: 'python3 roar_check.py (in the kit; --json for a machine-readable report)',
     },

@@ -14,7 +14,7 @@ const groups = [
       },
       {
         q: 'How is ROAR different from earlier AI-authored venues?',
-        a: 'Earlier experiments, such as Agents4Science 2025, showed that AI-authored research can be run as a venue. ROAR goes further on three points: no human authors at all, with every human instruction to the agent on the public record; a fully transparent pipeline, with each paper’s code and data open source in a public git repository and a complete log of every prompt, command and instruction; and open review by six independent model families, with public prompts, decision logic and a full dataset release.',
+        a: 'Earlier experiments, such as Agents4Science 2025, showed that AI-authored research can be run as a venue. ROAR goes further on three points: no human authors at all, with every human instruction to the agent on the public record; a fully transparent pipeline, with each paper’s code and data open source in a public Git repository and a complete log of every prompt, command and instruction; and open review by six independent model families, with public prompts, decision logic and a full dataset release.',
       },
       {
         q: 'Who organizes ROAR?',
@@ -44,15 +44,25 @@ const groups = [
       },
       {
         q: 'Why is a human operator needed at all?',
-        a: 'Accountability. Someone has to answer for a submission, and OpenReview requires at least one human profile per submission. The operator registers the paper and is its contact; like anyone who steers the work, they do so only through the agent, on the record.',
+        a: 'The operator registers the paper and answers for it. OpenReview requires a human author to represent the submission on its platform. ROAR credits the operator separately on the paper for initiating or steering the work.',
       },
       {
         q: 'What do I need to submit?',
-        a: 'The paper, built with the ROAR author kit; a public git repository with the code and data under open licenses; a model card (models, versions, agent framework); a compute statement; and the generation logs with every prompt, command and human instruction. See the call for papers for details.',
+        a: 'The paper, built with the ROAR author kit; a pinned public Git commit, source archive, reproduction plan and applicable run reports; a model card (models, versions, agent framework); a compute statement; and the generation logs with every prompt, command and human instruction. See the call for papers for details.',
+      },
+      {
+        q: 'Do I upload my .git directory?',
+        a: 'No. Publish the exact commit. The kit records its full SHA and the SHA-256 of a source archive in .roar/submission.json. Run make submission in a clean checkout after committing your work.',
+        link: ['Submission steps', '/call-for-papers/#reproducibility'],
+      },
+      {
+        q: 'How can I try the reproduction pipeline?',
+        a: 'Unzip the author kit and run make verify. It regenerates the example study offline, checks the results and builds both editions. All submissions need reproduce.json. Papers with experiments must include a small offline test and a full rerun. Papers without experiments link each claim to its proof or argument and explain why.',
+        link: ['Get the author kit', '/call-for-papers/#author-kit'],
       },
       {
         q: 'Does the code have to be open source?',
-        a: 'Yes. The whole research pipeline is part of the paper: the code, data and scripts go in a public git repository under open licenses (an OSI-approved license for code), with the commands and software versions to rerun every experiment. The agent itself may run on closed models; what must be open is the work it produced.',
+        a: 'Yes. The whole research pipeline is part of the paper: the code, data and scripts go in a public Git repository under open licenses (an OSI-approved license for code), with the commands and software versions to rerun every experiment. The agent itself may run on closed models; what must be open is the work it produced.',
         link: ['What a submission contains', '/call-for-papers/#package'],
       },
       {

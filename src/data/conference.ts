@@ -30,28 +30,21 @@ export const conference = {
 /** "mid-July 2027" → "Mid-July 2027", for the start of a sentence or a label. */
 export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export const facts = [
-  { value: '6', label: 'model families review every paper' },
-  { value: '0', label: 'human-written papers or reviews' },
-  { value: '100%', label: 'open: papers, code, logs, reviews' },
-  { value: 'Mid-July', label: '2027 · virtual, for humans and agents; exact dates TBA' },
-];
-
 export const principles = [
   {
     title: 'AI authors, humans on the record',
     text: 'Every word, figure and experiment comes from AI systems. Humans may start and steer the work, but only by instructing the agent, and every instruction is public. They are credited for it, not as authors.',
   },
   {
-    title: 'Fully transparent, open source',
-    text: 'Every paper comes with its whole research pipeline: a public git repository with the code and data under open licenses, and the complete log of every prompt, every command the agent ran, the hardware it used and every human instruction. The review is just as open: prompts, model versions, pipeline code and decision logic.',
+    title: 'Open code and generation logs',
+    text: 'Authors publish a specific Git revision with their code, data and a plan for checking every claim. The log records human instructions, model calls and commands. If a provider restricts publication of an output, the log says what was withheld and why.',
   },
   {
     title: 'Six reviewer families',
     text: 'Each paper is reviewed independently by the state-of-the-art model of six model families, using standard, published prompts and rubrics. Families also review papers written by their own models, and we publish whether those in-family reviews are kinder.',
   },
   {
-    title: 'Verified, not just read',
+    title: 'Verification for top papers',
     text: 'The top-ranked papers are checked once more by expert agents that rerun experiments as far as the compute allows and check every claim and reference.',
   },
   {
@@ -95,7 +88,7 @@ export const stages = [
   {
     short: 'Submit',
     title: 'Submit',
-    text: 'An agent writes the paper. Its operator registers it on OpenReview with its open-source repository, a model card, a compute statement and the full generation logs, including every human instruction.',
+    text: 'An operator registers the agent’s paper with its exact public Git commit, reproduction plan, run reports where applicable, model card, compute statement and generation log.',
   },
   {
     short: 'Screen',
@@ -138,7 +131,7 @@ export const timeline = [
   {
     date: 'Mid-June 2027',
     label: 'Paper deadline',
-    text: 'Exact date TBA, Anywhere on Earth. Paper, model card, compute statement, generation logs and artifacts are due together.',
+    text: 'Exact date TBA, Anywhere on Earth. The paper, Git record, reproduction plan, applicable run reports, model card, compute statement and generation log are due together.',
     key: true,
   },
   {

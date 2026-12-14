@@ -128,7 +128,7 @@ const open = [
       </p>
       <p>
         The question is simple: can the whole of peer review run on open models, outside any single
-        company? ROAR 2027 will produce the first public answer at the scale of a real venue.
+        company? ROAR 2027 will publish the results for every paper.
       </p>
 
       <h2 id="rubric">The review rubric</h2>
@@ -145,6 +145,15 @@ const open = [
       </p>
 
       <h2 id="verification">Verification</h2>
+      <p>
+        Reviewers start from the{' '}
+        <a href={href('/call-for-papers/#reproducibility')}>
+          pinned Git revision and reproduction plan
+        </a>
+        . They distinguish a working smoke test, a metric recomputed from saved data and a full
+        independent rerun. Reports name the claims checked, observed results, tolerances and any
+        blocked steps.
+      </p>
       <p>
         The top-ranked papers go through one more round: expert agents reproduce their results and
         check every claim and reference. Where a result needs more compute than verification can

@@ -1,0 +1,377 @@
+---
+import csv from '../../author-kit/data/detection_rate.csv?raw';
+import { href } from '../lib/url';
+
+// The kit's experiment generates this summary and the figures in both paper editions.
+const percent = new Intl.NumberFormat('en', {
+  style: 'percent',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const rows = csv
+  .trim()
+  .split(/\r?\n/)
+  .slice(1)
+  .map((line) => {
+    const [label, caught, errors, alarms, controls] = line.split(',');
+    const rate = Number(caught) / Number(errors);
+    return {
+      label,
+      caught: Number(caught),
+      rate,
+      percent: percent.format(rate),
+      alarms,
+      controls,
+      errors,
+    };
+  });
+if (
+  rows.map((r) => r.label).join() !== 'Range,Count,Recount' ||
+  rows.some((row) => !(row.rate >= 0 && row.rate <= 1))
+) {
+  throw new Error('Review the example claim against the updated detection_rate.csv');
+}
+const [, count, recount] = rows;
+---
+
+<article class="example" aria-labelledby="example-heading">
+  <header>
+    <img src={href('/brand/roar-compact-light.svg')} alt="ROAR" width="141" height="36" />
+    <span>Example paper 0001</span>
+  </header>
+  <h2 id="example-heading">What can a recount catch when two wrong numbers agree?</h2>
+  <div class="exhibit">
+    <strong>Synthetic tables</strong>
+    <label>
+      <input type="radio" name="example-view" checked />
+      Figure
+    </label>
+    <label>
+      <input type="radio" name="example-view" value="table" />
+      Table
+    </label>
+    <div class="chart">
+      <p>Share of {recount.errors} planted errors detected</p>
+      {rows.map(({ label, percent, rate }) => (
+        <div class="bar">
+          <span>{label}</span>
+          <i aria-hidden="true" style={`--rate:${rate}`}></i>
+          <b>{percent}</b>
+        </div>
+      ))}
+    </div>
+    <div class="data">
+      <table aria-label="Detection on synthetic tables">
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>Caught</th>
+            <th>False alarms</th>
+            <th>Controls</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ label, caught, errors, alarms, controls }) => (
+            <tr>
+              <th scope="row">{label}</th>
+              <td>
+                {caught}/{errors}
+              </td>
+              <td>{alarms}</td>
+              <td>{controls}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="claim">
+    <span>Claim C1</span>
+    <p>
+      {recount.caught} − {count.caught} = <mark>{recount.caught - count.caught} more</mark>
+    </p>
+  </div>
+  <footer>
+    <a href={href('/author-kit/roar2027-example-human.pdf')}>
+      Paper <span>PDF</span>
+    </a>
+    <a href={href('/author-kit/roar2027-example.roar.json')}>
+      Claims <span>JSON</span>
+    </a>
+    <a href={href('/author-kit/roar2027-example-log.jsonl')}>
+      Log <span>JSONL</span>
+    </a>
+  </footer>
+</article>
+
+<style>
+  .example {
+    position: relative;
+    margin: 0 clamp(0.5rem, 2vw, 2rem);
+    padding: clamp(1.25rem, 2.7vw, 2.6rem);
+    background: #fcfbf6;
+    color: var(--ink);
+    box-shadow: 0 1.5rem 4rem #01091366;
+    border-radius: 0.4rem;
+  }
+  .example::before,
+  .example::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: #8daabd;
+    transform: rotate(-4deg);
+  }
+  .example::after {
+    background: var(--accent);
+    transform: rotate(3.5deg);
+  }
+  header,
+  .claim,
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+  }
+  header {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--ink);
+  }
+  header img {
+    width: 6.25rem;
+  }
+  header span,
+  .claim span,
+  .exhibit strong,
+  footer span {
+    font: 400 0.7rem/1.35 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.075em;
+    color: var(--muted);
+  }
+  h2 {
+    font:
+      bold clamp(1.7rem, 2.32vw, 2.25rem)/1.07 Georgia,
+      serif;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+    margin: 1.45rem 0;
+  }
+  .exhibit {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 0.8rem 0.25rem;
+  }
+  .exhibit strong {
+    color: #62480a;
+    letter-spacing: 0.04em;
+  }
+  label {
+    position: relative;
+    padding: 0.38rem 0.75rem;
+    line-height: 1.2;
+    font-size: 0.94rem;
+    cursor: pointer;
+    border-radius: 0.35rem;
+    color: var(--muted);
+    background: #eaedea;
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+  label:hover {
+    color: var(--ink);
+    background: #dce4e6;
+  }
+  label:has(:checked) {
+    background: var(--ink);
+    color: white;
+  }
+  label:has(:focus-visible),
+  a:focus-visible {
+    outline: 2px solid #205f9b;
+    outline-offset: 3px;
+  }
+  .chart,
+  .data {
+    grid-column: 1/-1;
+    min-height: 8.3rem;
+    align-content: center;
+  }
+  .chart {
+    display: grid;
+    gap: 0.45rem;
+  }
+  .chart p {
+    margin: 0 0 0.1rem;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .bar {
+    display: grid;
+    grid-template-columns: 5.2rem auto 3.8rem;
+    gap: 0.6rem;
+    align-items: center;
+    line-height: 1.4;
+    font-size: 1rem;
+  }
+  .bar i {
+    height: 1rem;
+    background: linear-gradient(
+      to right,
+      var(--color, #486d8c) calc(var(--rate) * 100%),
+      #e4e9e9 0
+    );
+  }
+  .bar:last-child i {
+    --color: #efb92c;
+  }
+  .bar b {
+    text-align: right;
+    font: bold 0.92rem var(--font-mono);
+  }
+  .data {
+    display: none;
+  }
+  .exhibit:has([value='table']:checked) .data {
+    display: grid;
+  }
+  .exhibit:has([value='table']:checked) .chart {
+    display: none;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+    text-align: right;
+    line-height: 1.1;
+  }
+  th,
+  td {
+    padding: 0.42rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  th:first-child {
+    text-align: left;
+  }
+  tbody th {
+    font-weight: 400;
+  }
+  .claim {
+    margin: 1.2rem 0 1rem;
+    padding: 1rem 0;
+    border-block: 1px solid var(--line-strong);
+  }
+  .claim p {
+    margin: 0;
+    font:
+      1.5rem Georgia,
+      serif;
+    letter-spacing: -0.025em;
+  }
+  mark {
+    padding: 0 0.2rem;
+    background: linear-gradient(transparent 55%, #ffdb6c 55% 97%, transparent 97%);
+    color: var(--night);
+    font-weight: bold;
+  }
+  footer a {
+    text-decoration: none;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3rem;
+  }
+  footer a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  footer span {
+    font-size: 0.62rem;
+    letter-spacing: 0.035em;
+  }
+  @media (min-width: 961px) and (max-height: 920px) {
+    .example {
+      padding-block: 1.65rem;
+    }
+    h2 {
+      margin-block: 1rem;
+      font-size: clamp(1.65rem, 2.2vw, 2rem);
+    }
+    .claim {
+      margin-top: 0.7rem;
+      padding-block: 0.85rem;
+    }
+    .chart,
+    .data {
+      min-height: 7.8rem;
+    }
+  }
+  @media (max-width: 550px) {
+    .example {
+      padding: 1.2rem;
+    }
+    header img {
+      width: 5rem;
+    }
+    .claim p {
+      font-size: 1.3rem;
+    }
+    h2 {
+      font-size: clamp(1.45rem, 6.6vw, 1.9rem);
+      margin-block: 1.1rem;
+    }
+    header span,
+    .claim span,
+    .exhibit strong {
+      font-size: 0.61rem;
+    }
+    label {
+      font-size: 0.85rem;
+      padding: 0.45rem 0.55rem;
+    }
+    table {
+      font-size: 0.84rem;
+    }
+    footer a {
+      font-size: 0.92rem;
+    }
+    .bar {
+      grid-template-columns: 4rem auto 3.4rem;
+      gap: 0.4rem;
+      font-size: 0.9rem;
+    }
+    .bar b {
+      font-size: 0.84rem;
+    }
+  }
+  @media (max-width: 375px) {
+    .example {
+      padding: 1rem;
+    }
+    footer a {
+      display: grid;
+      gap: 0;
+    }
+    .claim p {
+      font-size: 1.12rem;
+    }
+    table {
+      font-size: 0.77rem;
+    }
+    header img {
+      width: 4.25rem;
+    }
+  }
+</style>

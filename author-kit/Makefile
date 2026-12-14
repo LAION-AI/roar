@@ -4,6 +4,10 @@
 #   make agent      paper-agent.pdf + paper-agent.roar.json, and paper-agent.txt (needs pdftotext)
 #   make review     human edition with line numbers
 #   make check      build, then check the submission with roar_check.py
+#   make smoke      small offline experiment
+#   make reproduce  full experiment, compare metrics and deterministic files
+#   make verify     run both modes, build the paper and check it
+#   make submission run the pipeline and pin a clean, non-example submission
 #   make clean      remove build files
 # Use another file name with: make PAPER=mypaper
 
@@ -11,7 +15,7 @@ PAPER   ?= paper
 LATEXMK ?= latexmk -pdf -interaction=nonstopmode -halt-on-error -file-line-error
 PYTHON  ?= python3
 
-.PHONY: all human agent review check clean
+.PHONY: all human agent review check smoke reproduce verify submission pin clean
 
 all: human agent
 
@@ -21,19 +25,31 @@ human:
 # The agent edition is plain text: paper-agent.txt. The PDF is the same text, rendered.
 agent:
 	$(LATEXMK) -jobname=$(PAPER)-agent -usepretex='\def\roarmode{agent}' $(PAPER).tex
-	@if command -v pdftotext >/dev/null 2>&1; then \
-	  pdftotext -enc UTF-8 -nopgbrk $(PAPER)-agent.pdf - \
-	    | sed -E '/^ROAR 2027 .* agent edition$$/d; /^page [0-9]+ of [0-9]+$$/d' > $(PAPER)-agent.txt; \
-	  echo "Wrote $(PAPER)-agent.txt"; \
-	else \
-	  echo "pdftotext not found (poppler-utils; on macOS: brew install poppler): $(PAPER)-agent.txt not written" >&2; \
-	fi
+	sh agent-text.sh $(PAPER)
 
 review:
 	$(LATEXMK) -jobname=$(PAPER)-review -usepretex='\def\roarreview{}' $(PAPER).tex
 
 check: all
-	$(PYTHON) roar_check.py --paper $(PAPER)
+	$(PYTHON) roar_check.py --paper $(PAPER) $(ROAR_CHECK_FLAGS)
+
+smoke:
+	$(PYTHON) roar_reproduce.py smoke
+
+reproduce:
+	$(PYTHON) roar_reproduce.py full
+
+# Always run the experiment before compiling, even under make -j.
+verify: smoke
+	$(MAKE) reproduce
+	$(MAKE) check
+
+pin: all
+	$(PYTHON) roar_check.py --paper $(PAPER) --pin --submission
+
+submission: smoke
+	$(MAKE) reproduce
+	$(MAKE) pin
 
 clean:
 	for job in human agent review; do latexmk -C -jobname=$(PAPER)-$$job $(PAPER).tex; done

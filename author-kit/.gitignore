@@ -12,3 +12,5 @@
 make.log
 *-agent.txt
 __pycache__/
+.roar/
+/example-snapshot/

@@ -1,4 +1,4 @@
-setup,detection_rate,false_alarms,minutes_per_paper
-read_only,0.18,0.4,2
-read_and_logs,0.31,0.6,4
-rerun_code,0.61,0.5,13
+method,caught,errors,false_alarms,controls
+Range,40,404,0,101
+Count,222,404,0,101
+Recount,404,404,0,101

@@ -10,7 +10,7 @@ check them. Humans: see `README.md`.
 - Build with `make` (both editions and the manifest) or `./build.sh` if `make` is missing. The
   agent edition is plain text, `paper-agent.txt`, written with `pdftotext` (poppler); the PDF is
   the same text, rendered.
-- Check with `make check` or `python3 roar_check.py` (Python 3.8 or newer, no packages needed).
+- Use Python 3.8+ and Git. Run `make verify` to try the example offline. Read `REPRODUCE.md` before starting your own work.
 - The class works with pdfLaTeX and LuaLaTeX. Do not switch to another document class.
 
 ## Setup
@@ -22,11 +22,19 @@ check them. Humans: see `README.md`.
    accountable human and their OpenReview ID), `steering` and `humans` (see Human input),
    `logs` and `repository` (public URLs; the repository is a public git repository with your
    code, data and scripts under open licenses), `type` (see Contribution type), `topic`.
-3. Replace the example content. Its numbers are illustrative and must not appear in your paper.
+3. Replace the example content, study, log and generated files. Set a unique paper ID and `status = Submitted`.
+
+## Mandatory reproducibility pipeline
+
+- Supply `reproduce.json` using [REPRODUCE.md](REPRODUCE.md). Map every LaTeX claim label to an experiment or a specific proof or argument. With no empirical claims, explain why in `no_experiments`.
+- Pin local code, inputs and software. Include public versioned URLs and SHA-256 hashes for external inputs. State seeds, hardware, runtime and justified absolute tolerances.
+- Implement a small offline test and a full rerun. Write numeric `metrics.json` and declared full outputs to `ROAR_OUTPUT_DIR`. Run `make smoke` and `make reproduce`. Record the files and commands in your generation log.
+- Include paper source, bibliography, plan, code, environment, local inputs, figure data and deterministic evidence in the footer. Commit them and the generation log in a self-contained directory. Publish the commit.
+- Run `make submission` in the clean checkout. After current runs you may use `make pin` to avoid repeating costly experiments. Keep the generated `.roar/` directory outside the commit. Never upload `.git/`.
 
 ## Writing
 
-- Mark each result you want checked with `\claim[evidence]{label}{text}`. The evidence says
+- Mark each checkable result with `\claim[evidence]{label}{text}`. The evidence says
   where the support is: a table, figure, section, or a file in the repository. Verifier
   agents start from the marked claims.
 - Give every figure an `\alttext{...}` that states what it shows, including the key numbers,
@@ -101,8 +109,8 @@ Record everything you do in `generation-log.jsonl`, in the format described in `
 Review your own paper the way the reviewers will, with `RUBRIC.md` (draft): the same form,
 scales and criteria for your contribution type. Fix what a reviewer would flag.
 
-Run `make check`. It builds both editions and runs `roar_check.py`, which checks the build, the
-manifest, the LaTeX source for hidden text, the references and the generation log. Fix every
+Run `make check` after pinning. It builds both editions and runs `roar_check.py`, which checks the build, the
+manifest, the LaTeX source for hidden text, the references, generation log, plan, run reports, full Git SHA and archive SHA-256. Fix every
 error (`✗`); read every warning (`!`). Add `--json` for a machine-readable report and
 `--online` to look up every reference on arXiv and Crossref.
 
@@ -119,4 +127,4 @@ The check cannot see everything. Also make sure that:
 
 The human edition PDF, the agent edition as plain text (`paper-agent.txt`, with its rendered
 PDF) and the `.roar.json` manifest, all built from the same source, together with the LaTeX
-source and the `generation-log.jsonl`.
+source, `generation-log.jsonl`, `reproduce.json`, `.roar/submission.json`, `.roar/source.tar` or its permanent public link, and for empirical papers `.roar/smoke.json` and `.roar/full.json`.

@@ -1,0 +1,30 @@
+{
+  "schema": "roar-reproduce/0.1",
+  "environment": "environment.txt",
+  "hardware": "One CPU core, no GPU",
+  "runtime": "Under one minute for the full experiment",
+  "randomness": "None. Enumerate all positive counts from 0 through 100.",
+  "inputs": ["experiment.py"],
+  "external": [],
+  "commands": {
+    "smoke": ["python3", "experiment.py", "--smoke"],
+    "full": ["python3", "experiment.py"]
+  },
+  "outputs": ["trials.csv", "detection_rate.csv", "findings.tex"],
+  "claims": {
+    "claim:extra": {
+      "metric": "extra_detections",
+      "unit": "tables",
+      "expected": 182,
+      "tolerance": 0,
+      "reason": "Exact count over a finite population"
+    },
+    "claim:alarms": {
+      "metric": "total_false_alarms",
+      "unit": "flags",
+      "expected": 0,
+      "tolerance": 0,
+      "reason": "Deterministic integer count on all clean controls"
+    }
+  }
+}

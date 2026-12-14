@@ -52,8 +52,12 @@ backwards) and `type`. Most also have `actor`: the agent (or sub-agent) that act
  "outputs": [{"path": "paper.tex", "sha256": "…"}, {"path": "data/detection_rate.csv", "sha256": "…"}]}
 ```
 
-`outputs` must include the submitted LaTeX source with its SHA-256, so the log provably ends with
-the paper that was submitted. `roar_check.py` compares the hashes with the files.
+The example above is abbreviated. Include the submitted LaTeX source, bibliography,
+`reproduce.json`, experiment code, environment file, local inputs, figure data and declared
+deterministic outputs. Every entry needs a matching final `file` record. The checker verifies
+these hashes and fails on missing files. Keep the final log itself, the Git record, source
+archive and generated run reports outside the footer. Record their source inputs instead.
+See [REPRODUCE.md](REPRODUCE.md) for the full protocol.
 
 ## Human input
 

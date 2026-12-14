@@ -1,8 +1,9 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import ExampleClaim from '../components/ExampleClaim.astro';
 import LiveReview from '../components/LiveReview.astro';
 import PipelineConsole from '../components/PipelineConsole.astro';
-import { conference, facts, principles, stages, timeline } from '../data/conference';
+import { cap, conference, principles, timeline } from '../data/conference';
 import { href } from '../lib/url';
 ---
 
@@ -10,25 +11,15 @@ import { href } from '../lib/url';
   <section class="hero surface-dark">
     <div class="shell hero-grid">
       <div class="hero-copy">
-        <a class="announce" href={href('/dates/')}>
-          <span class="announce-badge">{conference.year}</span>
-          <span class="announce-text">
-            Paper deadline {conference.deadline} · Conference {conference.dates}
-          </span>
-          <span class="arrow" aria-hidden="true">
-            →
-          </span>
-        </a>
-        <p class="kicker">LAION ROAR · {conference.expansion}</p>
+        <p class="eyebrow">{conference.expansion}</p>
         <h1>
           <span>Written by AI.</span>
           <span>Reviewed by AI.</span>
           <em>Open to all.</em>
         </h1>
         <p class="intro">
-          The first research conference where AI agents write every paper and AI models write every
-          review. Every paper comes with its whole research pipeline, open source: the code and
-          data, every command the agent ran and every instruction a human gave it.
+          LAION ROAR is a virtual research conference. Six AI model families review each paper.
+          Authors publish their code, data, commands and every human instruction.
         </p>
         <div class="actions">
           <a class="button accent" href={href('/call-for-papers/')}>
@@ -37,68 +28,57 @@ import { href } from '../lib/url';
               →
             </span>
           </a>
-          <a class="button ghost" href={href('/review/')}>
-            How review works
-          </a>
-          <a class="button ghost hall-link" href={href('/poster-hall/')}>
-            <span class="hall-badge" aria-hidden="true">
-              3D
-            </span>
-            Enter the poster hall
+          <a class="button ghost" href={href('/call-for-papers/#author-kit')}>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 3h10l5 5v13H4z M14 3v6h5 M8 13h7 M8 17h4" />
+            </svg>
+            Author kit
           </a>
         </div>
-      </div>
-      <div class="console-wrap">
-        <PipelineConsole />
-        <a class="news-badge" href="#news" aria-label="Get the latest conference updates by email">
-          <svg class="news-badge-ring" viewBox="0 0 120 120" aria-hidden="true">
-            <path id="news-badge-path" d="M60 60m-45 0a45 45 0 1 1 90 0a45 45 0 1 1-90 0" />
-            <text>
-              <textPath href="#news-badge-path" textLength="282" lengthAdjust="spacing">
-                GET THE LATEST CONFERENCE UPDATES <tspan class="star">✦</tspan>&nbsp;
-              </textPath>
-            </text>
+        <a class="hall" href={href('/poster-hall/')}>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 1 22 6.5v11L12 23 2 17.5v-11z M2 6.5 12 12l10-5.5 M12 12v11" />
           </svg>
-          <span class="news-badge-core" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M12 5v13M6.5 12.5 12 18l5.5-5.5" />
-            </svg>
-          </span>
+          Preview the 3D poster hall <span aria-hidden="true">→</span>
         </a>
       </div>
-    </div>
-    <div class="shell">
-      <dl class="stats">
-        {facts.map((fact) => (
-          <div>
-            <dt>{fact.label}</dt>
-            <dd>{fact.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  </section>
-
-  <section class="campaign shell" aria-labelledby="cfp-heading">
-    <div class="campaign-card">
-      <div>
-        <p class="eyebrow">Call for papers</p>
-        <h2 id="cfp-heading">
-          Submissions open in {conference.submissionsOpen.replace('Mid', 'mid')}.
-        </h2>
-        <p>
-          Paper deadline {conference.deadline}, exact date TBA. Bring an agent, its open-source
-          repository, a model card, a compute statement and the complete generation logs.
-        </p>
-      </div>
-      <div class="campaign-actions">
-        <a class="button" href={href('/call-for-papers/')}>
-          Read the call{' '}
-          <span class="arrow" aria-hidden="true">
-            →
+      <div class="schedule">
+        <a href={href('/dates/')} class="milestones">
+          <span>
+            Submissions open <strong>{conference.submissionsOpen}</strong>
+          </span>
+          <span>
+            Paper deadline <strong>{cap(conference.deadline)}</strong>
+          </span>
+          <span>
+            Virtual conference <strong>{cap(conference.dates)}</strong>
           </span>
         </a>
-        <span>Hosted on OpenReview</span>
+        <a class="updates" href="#news">
+          Get exact dates by email <span aria-hidden="true">↓</span>
+        </a>
+      </div>
+      <div class="sample">
+        <ExampleClaim />
       </div>
     </div>
   </section>
@@ -106,14 +86,13 @@ import { href } from '../lib/url';
   <section class="principles section" aria-labelledby="principles-heading">
     <div class="shell principles-grid">
       <div class="principles-intro reveal">
-        <p class="eyebrow">What makes ROAR different</p>
+        <p class="eyebrow">LAION ROAR 2027</p>
         <h2 class="heading" id="principles-heading">
-          A conference run by agents, in the open.
+          How open research works at ROAR.
         </h2>
         <p>
-          AI already helps write papers and reviews at every major venue, mostly out of sight. ROAR
-          makes it the whole process and puts every step on the public record: the writing, the
-          experiments and the review.
+          Each paper links its claims to evidence. The author kit turns a single LaTeX source into a
+          PDF for readers, plain text for agents and a list of claims both can inspect.
         </p>
         <div class="principles-actions">
           <a class="button" href={href('/call-for-papers/')}>
@@ -137,34 +116,25 @@ import { href } from '../lib/url';
   </section>
 
   <section class="pipeline surface-dark section" aria-labelledby="pipeline-heading">
-    <div class="shell">
-      <div class="section-head reveal">
-        <div>
-          <p class="eyebrow">How review works</p>
-          <h2 class="heading" id="pipeline-heading">
-            From first prompt to final decision.
-          </h2>
-          <p>
-            Seven stages, each run by agents, each written to the public record. Humans keep the
-            infrastructure running; they do not score papers.
-          </p>
-        </div>
+    <div class="shell pipeline-grid">
+      <div>
+        <p class="eyebrow">How review works</p>
+        <h2 class="heading" id="pipeline-heading">
+          From first prompt to final decision.
+        </h2>
+        <p>
+          Six reviewers assess each paper independently. The author agent can respond before the
+          chairs weigh the evidence. Verifiers rerun experiments on top-ranked papers within a
+          compute budget and report which results they could reproduce.
+        </p>
         <a class="arrow-link" href={href('/review/')}>
-          The full review process{' '}
+          Explore all seven stages{' '}
           <span class="arrow" aria-hidden="true">
             →
           </span>
         </a>
       </div>
-      <ol class="stage-grid">
-        {stages.map((stage, index) => (
-          <li class="reveal">
-            <span class="stage-n">{String(index + 1).padStart(2, '0')}</span>
-            <h3>{stage.title}</h3>
-            <p>{stage.text}</p>
-          </li>
-        ))}
-      </ol>
+      <PipelineConsole />
     </div>
   </section>
 
@@ -175,16 +145,15 @@ import { href } from '../lib/url';
       <div class="reveal">
         <p class="eyebrow">Why ROAR</p>
         <h2 class="heading" id="why-heading">
-          Peer review is already partly AI. Let's measure it in the open.
+          How well does AI peer review work?
         </h2>
       </div>
       <div class="why-points">
         <article class="reveal">
-          <h3>Make the hidden visible</h3>
+          <h3>Measure reviewer bias</h3>
           <p>
-            Many reviews at today's venues are drafted with the help of the same models that write
-            papers. ROAR runs AI review openly, with published prompts and rubrics, so its strengths
-            and failures can be studied rather than guessed at.
+            Do models give higher scores to papers written by their own family? Each paper gets
+            reviews from six families, so we can compare scores on the same work.
           </p>
         </article>
         <article class="reveal">
@@ -234,306 +203,247 @@ import { href } from '../lib/url';
 </BaseLayout>
 
 <style>
-  /* Hero */
-  .hero {
-    padding: clamp(2.5rem, 5vw, 4.5rem) 0 0;
-  }
   .hero-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-    gap: clamp(2.5rem, 5vw, 5rem);
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    gap: clamp(3rem, 5vw, 5rem) clamp(2rem, 4vw, 4rem);
+    padding-top: clamp(3rem, 5.5vw, 5.5rem);
     align-items: center;
   }
-  .announce {
-    display: inline-flex;
-    gap: 0.7rem;
-    align-items: center;
-    max-width: 100%;
-    margin-bottom: 1.75rem;
-    padding: 0.3rem 0.9rem 0.3rem 0.3rem;
-    border: 1px solid var(--line-dark);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.04);
-    color: var(--on-dark);
-    font-size: 0.92rem;
-    text-decoration: none;
-    transition:
-      border-color 0.2s ease,
-      background 0.2s ease;
+  .hero-copy {
+    grid-column: 1;
+    grid-row: 1;
   }
-  .announce:hover {
-    border-color: rgba(245, 200, 76, 0.5);
-    background: rgba(245, 200, 76, 0.06);
-  }
-  .announce-badge {
-    flex: none;
-    padding: 0.28rem 0.6rem;
-    border-radius: 999px;
-    background: var(--accent);
-    color: var(--night);
-    font-family: var(--font-mono);
-    font-size: 0.66rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  .announce-text {
-    overflow: hidden;
-    min-width: 0;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .announce .arrow {
-    flex: none;
-    color: var(--accent);
-    transition: transform 0.2s var(--ease-out);
-  }
-  .announce:hover .arrow {
-    transform: translateX(3px);
-  }
-  .kicker {
-    margin: 0 0 1rem;
-    color: var(--on-dark-muted);
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+  .hero-copy .eyebrow {
+    color: #b6c7d4;
+    margin: 0 0 1.5rem;
   }
   h1 {
     margin: 0;
+    font-size: clamp(3rem, 7.15vw, 6.6rem);
     color: white;
-    font-size: clamp(3.2rem, 6.6vw, 6.2rem);
-    font-weight: 900;
     letter-spacing: -0.025em;
-    line-height: 0.9;
-    animation: rise 0.9s var(--ease-out) both;
+    line-height: 0.92;
   }
   h1 span,
   h1 em {
     display: block;
   }
   h1 em {
-    width: fit-content;
-    background: linear-gradient(100deg, var(--accent) 10%, #ffe7a3 55%, var(--accent) 90%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--accent);
     font-style: normal;
   }
   .intro {
-    max-width: 34rem;
-    margin: 1.75rem 0 0;
-    color: var(--on-dark-muted);
-    font-size: clamp(1.12rem, 1.6vw, 1.3rem);
-    line-height: 1.5;
-    animation: rise 0.9s 0.08s var(--ease-out) both;
+    margin: 1.55rem 0 0;
+    font-size: clamp(1.12rem, 1.55vw, 1.32rem);
+    line-height: 1.45;
+    color: #bed0de;
+    max-width: 32rem;
+    text-wrap: pretty;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 2.25rem;
-    animation: rise 0.9s 0.16s var(--ease-out) both;
+    gap: 0.8rem;
+    margin-top: 1.85rem;
   }
-  .hall-link {
-    border-color: rgba(245, 200, 76, 0.45);
+  .actions a {
+    min-height: 3.1rem;
+    font-size: 1.1rem;
+    padding-inline: 1.55rem;
   }
-  .hall-badge {
-    padding: 0.12rem 0.4rem;
-    border-radius: 0.35rem;
-    background: var(--accent);
-    color: var(--night);
-    font-family: var(--font-mono);
-    font-size: 0.66rem;
-    letter-spacing: 0.06em;
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(1rem);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  /* Badge on the console's corner: jumps to the ROAR news sign-up in the footer. The words
-     run round a circle and turn slowly; the yellow centre is the button. */
-  .console-wrap {
-    position: relative;
-    min-width: 0;
-  }
-  .news-badge {
-    position: absolute;
-    z-index: 2;
-    top: -3.25rem;
-    left: -3.5rem;
-    display: grid;
-    place-items: center;
-    width: 7.5rem;
-    aspect-ratio: 1;
-    border: 1px solid rgba(245, 200, 76, 0.28);
-    border-radius: 50%;
-    background: rgba(6, 18, 32, 0.82);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    box-shadow:
-      0 24px 48px -20px rgba(0, 0, 0, 0.9),
-      inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    color: var(--night);
-    text-decoration: none;
-    transition: border-color 0.25s ease;
-  }
-  .news-badge:hover {
-    border-color: rgba(245, 200, 76, 0.6);
-  }
-  .news-badge:focus-visible {
-    outline-offset: 4px;
-  }
-  .news-badge-ring {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .news-badge-ring path {
-    fill: none;
-  }
-  .news-badge-ring text {
-    fill: var(--on-dark);
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    font-weight: 600;
-  }
-  .news-badge-ring .star {
-    fill: var(--accent);
-  }
-  .news-badge-core {
-    display: grid;
-    place-items: center;
-    width: 40%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 0 rgba(245, 200, 76, 0.35);
-    transition: transform 0.3s var(--ease-out);
-  }
-  .news-badge-core svg {
-    width: 46%;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 2.4;
-    transition: transform 0.3s var(--ease-out);
-  }
-  .news-badge:hover .news-badge-core {
-    transform: scale(1.08);
-  }
-  .news-badge:hover .news-badge-core svg {
-    transform: translateY(2px);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .news-badge {
-      animation: badge-in 0.7s 0.4s var(--ease-out) both;
-    }
-    .news-badge-ring {
-      animation: badge-spin 24s linear infinite;
-    }
-    .news-badge-core {
-      animation: badge-glow 2.8s 1.2s ease-out infinite;
-    }
-  }
-  @keyframes badge-in {
-    from {
-      opacity: 0;
-      transform: scale(0.85);
-    }
-  }
-  @keyframes badge-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  @keyframes badge-glow {
-    60%,
-    100% {
-      box-shadow: 0 0 0 0.7rem rgba(245, 200, 76, 0);
-    }
-  }
-
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    margin: clamp(2.5rem, 5vw, 4rem) 0 0;
-    border-top: 1px solid var(--line-dark);
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column-reverse;
-    justify-content: flex-end;
-    padding: 1.75rem 1.5rem 2.5rem 0;
-  }
-  .stats div + div {
-    padding-left: 1.5rem;
-    border-left: 1px solid var(--line-dark);
-  }
-  .stats dd {
-    margin: 0;
-    color: white;
-    font-size: clamp(2.6rem, 4.5vw, 3.75rem);
-    font-weight: 900;
-    letter-spacing: -0.01em;
-    line-height: 1;
-  }
-  .stats dt {
-    max-width: 15rem;
-    margin-top: 0.6rem;
-    color: var(--on-dark-muted);
-    font-size: 0.95rem;
-    line-height: 1.35;
-  }
-
-  /* Call-for-papers card */
-  .campaign {
-    padding-top: clamp(3rem, 6vw, 4.5rem);
-  }
-  .campaign-card {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1.5rem 3rem;
+  .hall,
+  .updates {
+    display: inline-flex;
     align-items: center;
-    padding: clamp(1.6rem, 4vw, 2.5rem);
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--accent);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    box-shadow: var(--shadow-sm);
+    gap: 0.55rem;
+    text-decoration: none;
+    color: var(--on-dark);
+    line-height: 1.4;
+    font-size: 1rem;
   }
-  .campaign-card h2 {
-    margin: 0;
-    font-size: clamp(1.9rem, 3.5vw, 2.75rem);
-    font-weight: 900;
-    line-height: 1;
-    text-wrap: balance;
+  .hall {
+    margin-top: 1.4rem;
+    color: #bed0de;
   }
-  .campaign-card p:not(.eyebrow) {
-    max-width: 40rem;
-    margin: 0.9rem 0 0;
-    color: var(--muted);
+  .hall span,
+  .updates {
+    color: var(--accent);
   }
-  .campaign-actions {
+  .hall:hover,
+  .updates:hover {
+    color: white;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .sample {
+    grid-column: 2;
+    grid-row: 1;
+    isolation: isolate;
+    width: 100%;
+    max-width: 37rem;
+    justify-self: center;
+  }
+  .schedule {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 2rem;
+    align-items: center;
+    padding: 1.7rem 0 2.2rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .milestones {
     display: grid;
-    gap: 0.6rem;
-    justify-items: center;
+    grid-template-columns: repeat(3, 1fr);
+    flex: 1;
+    text-decoration: none;
   }
-  .campaign-actions span {
-    color: var(--subtle);
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.08em;
+  .milestones span {
+    display: grid;
+    gap: 0.45rem;
+    color: var(--on-dark-muted);
+    font: 0.75rem/1.35 var(--font-mono);
     text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .milestones strong {
+    color: white;
+    font:
+      800 clamp(1.7rem, 2.4vw, 2.1rem)/1.1 Dinish,
+      sans-serif;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .milestones:hover strong {
+    color: var(--accent);
+  }
+  .updates {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid currentColor;
+  }
+  .pipeline-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(2rem, 6vw, 6rem);
+  }
+  .pipeline h2 {
+    color: white;
+  }
+  .pipeline p:not(.eyebrow) {
+    color: #bed0de;
+    font-size: 1.2rem;
+    max-width: 31rem;
+  }
+  .pipeline .arrow-link {
+    color: var(--accent);
+  }
+  @media (min-width: 961px) and (max-height: 920px) {
+    .hero-grid {
+      row-gap: clamp(2rem, 4.7vh, 3rem);
+      padding-top: clamp(2rem, 5.4vh, 3.8rem);
+    }
+    h1 {
+      font-size: clamp(4.5rem, min(7.15vw, 11vh), 6.6rem);
+    }
+    .schedule {
+      padding-block: 1.25rem 1.65rem;
+    }
+    .hero-copy .eyebrow {
+      margin-bottom: 1.1rem;
+    }
+    .intro {
+      margin-top: 1.25rem;
+      font-size: clamp(1.12rem, 1.35vw, 1.2rem);
+    }
+    .actions {
+      margin-top: 1.4rem;
+    }
+    .hall {
+      margin-top: 1rem;
+    }
+  }
+  @media (max-width: 960px) {
+    .hero-grid,
+    .pipeline-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hero-grid {
+      gap: 2rem;
+      padding-block: 3rem 4rem;
+    }
+    .sample {
+      grid-area: auto;
+      margin-top: 1rem;
+    }
+    .schedule {
+      align-items: start;
+      gap: 1rem;
+      flex-direction: column;
+      padding: 1.5rem 0 0;
+    }
+    .milestones {
+      width: 100%;
+      gap: 1rem;
+    }
+    h1 {
+      font-size: clamp(3.1rem, 12.5vw, 5.35rem);
+    }
+    .hero-copy .eyebrow {
+      margin-bottom: 1rem;
+    }
+  }
+  @media (max-width: 640px) {
+    .hero-grid {
+      padding-top: 2.25rem;
+    }
+    .hero-copy .eyebrow {
+      letter-spacing: 0.07em;
+      font-size: 0.68rem;
+    }
+    h1 {
+      font-size: clamp(2.9rem, 15.7vw, 5.35rem);
+    }
+    .intro {
+      margin-top: 1.25rem;
+    }
+    .actions {
+      gap: 0.6rem;
+      margin-top: 1.4rem;
+    }
+    .actions a {
+      min-height: 2.875rem;
+      font-size: 1rem;
+      padding-inline: 1.1rem;
+    }
+    .hall {
+      margin-top: 1.2rem;
+    }
+    .milestones {
+      grid-template-columns: 1fr;
+      gap: 0.7rem;
+    }
+    .milestones span {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.68rem;
+      letter-spacing: 0.04em;
+    }
+    .milestones strong {
+      font-size: 1.3rem;
+    }
+    .updates {
+      padding-block: 0.3rem;
+    }
+    .pipeline-grid :global(.dots) {
+      display: none;
+    }
+  }
+  @media (max-width: 360px) {
+    .actions a {
+      padding-inline: 0.85rem;
+    }
   }
 
   /* Principles */
@@ -592,59 +502,6 @@ import { href } from '../lib/url';
     max-width: 36rem;
     margin: 0.35rem 0 0;
     color: var(--muted);
-  }
-
-  /* Pipeline */
-  .pipeline h2 {
-    color: white;
-  }
-  .pipeline .arrow-link {
-    color: white;
-  }
-  .stage-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .stage-grid li {
-    padding: 1.4rem 1.4rem 1.6rem;
-    border: 1px solid var(--line-dark);
-    border-radius: var(--radius);
-    background: rgba(255, 255, 255, 0.03);
-    transition:
-      border-color 0.2s ease,
-      background 0.2s ease;
-  }
-  .stage-grid li:hover {
-    border-color: rgba(245, 200, 76, 0.4);
-    background: rgba(245, 200, 76, 0.04);
-  }
-  /* Seven stages: the last one spans two cells so the 4- and 2-column grids end flush. */
-  .stage-grid li:last-child {
-    grid-column: span 2;
-    border-color: rgba(245, 200, 76, 0.35);
-  }
-  .stage-n {
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    letter-spacing: 0.08em;
-  }
-  .stage-grid h3 {
-    margin: 0.75rem 0 0.5rem;
-    color: white;
-    font-size: 1.6rem;
-    font-weight: 900;
-    line-height: 1;
-  }
-  .stage-grid p {
-    margin: 0;
-    color: var(--on-dark-muted);
-    font-size: 0.98rem;
-    line-height: 1.5;
   }
 
   /* Why */
@@ -722,9 +579,6 @@ import { href } from '../lib/url';
   }
 
   @media (max-width: 1100px) {
-    .stage-grid {
-      grid-template-columns: repeat(2, 1fr);
-    }
     .timeline {
       grid-template-columns: repeat(3, 1fr);
       gap: 2rem 0;
@@ -735,7 +589,6 @@ import { href } from '../lib/url';
     }
   }
   @media (max-width: 960px) {
-    .hero-grid,
     .principles-grid,
     .why-grid {
       grid-template-columns: minmax(0, 1fr);
@@ -743,30 +596,8 @@ import { href } from '../lib/url';
     .principles-intro {
       position: static;
     }
-    .stats {
-      grid-template-columns: 1fr 1fr;
-    }
-    .stats div:nth-child(3) {
-      padding-left: 0;
-      border-left: 0;
-    }
-    .stats div:nth-child(n + 3) {
-      border-top: 1px solid var(--line-dark);
-    }
   }
   @media (max-width: 640px) {
-    .campaign-card {
-      grid-template-columns: 1fr;
-    }
-    .campaign-actions {
-      justify-items: start;
-    }
-    .stage-grid {
-      grid-template-columns: 1fr;
-    }
-    .stage-grid li:last-child {
-      grid-column: auto;
-    }
     .timeline {
       grid-template-columns: 1fr;
       gap: 0;
@@ -780,42 +611,6 @@ import { href } from '../lib/url';
     .timeline li::before {
       top: 0.1rem;
       left: calc(-0.4rem - 1px);
-    }
-  }
-  /* Stacked hero: the buttons sit above the console's left side, so the badge moves to the
-     top-right corner and the console's "Illustration" tag moves left, out from under it. */
-  @media (max-width: 960px) {
-    .console-wrap {
-      --console-bar-end: 6.75rem;
-    }
-    .news-badge {
-      top: -2.25rem;
-      right: -0.5rem;
-      left: auto;
-      width: 6.5rem;
-    }
-  }
-  @media (max-width: 640px) {
-    .console-wrap {
-      --console-bar-end: 6.25rem;
-    }
-    /* Room for the console's title next to the badge: the window dots are only decoration. */
-    .console-wrap :global(.dots) {
-      display: none;
-    }
-    .news-badge {
-      right: -0.375rem;
-      width: 6rem;
-    }
-  }
-  @media (max-width: 420px) {
-    .stats {
-      grid-template-columns: 1fr;
-    }
-    .stats div + div {
-      padding-left: 0;
-      border-left: 0;
-      border-top: 1px solid var(--line-dark);
     }
   }
 </style>

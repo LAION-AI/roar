@@ -8,10 +8,22 @@ name: Author kit
 on:
   workflow_call:
   pull_request:
-    paths: ['author-kit/**', '.github/workflows/author-kit.yml']
+    paths:
+      [
+        'author-kit/**',
+        'scripts/kit-examples.sh',
+        'tests/test_author_kit.py',
+        '.github/workflows/author-kit.yml',
+      ]
   push:
     branches-ignore: [main]
-    paths: ['author-kit/**', '.github/workflows/author-kit.yml']
+    paths:
+      [
+        'author-kit/**',
+        'scripts/kit-examples.sh',
+        'tests/test_author_kit.py',
+        '.github/workflows/author-kit.yml',
+      ]
   workflow_dispatch:
 
 permissions:
@@ -34,39 +46,20 @@ jobs:
       # pdftotext writes the agent edition's text file and lets the check scan the PDFs.
       - name: Install poppler
         run: command -v pdftotext >/dev/null || sudo apt-get install -y -qq poppler-utils >/dev/null
-      - name: Build both editions
-        working-directory: author-kit
+      - name: Reproduce, pin and package both editions
+        run: sh scripts/kit-examples.sh kit-site --pin
+      - name: Run regression tests
+        run: python3 tests/test_author_kit.py
+      - name: Regenerate all evidence from the downloaded kit alone
         run: |
-          make
-          head -n 40 paper-agent.txt
-      - name: Check the example submission (roar check)
-        working-directory: author-kit
-        # Fails on errors: LaTeX problems, a broken manifest, hidden text, or a generation log that
-        # does not end with the example's files (after changing them, run: bun run kit:log).
-        run: python3 roar_check.py
-      - name: Render page previews
-        working-directory: author-kit
-        run: |
-          for edition in human agent; do
-            pdftoppm -jpeg -jpegopt quality=82 -f 1 -l 1 -scale-to-x 640 -scale-to-y -1 \
-              -singlefile "paper-$edition.pdf" "example-$edition-p1"
-          done
-      - name: Collect the site files
-        run: |
-          mkdir -p kit-site/author-kit kit-site/downloads
-          cp author-kit/paper-human.pdf kit-site/author-kit/roar2027-example-human.pdf
-          cp author-kit/paper-agent.pdf kit-site/author-kit/roar2027-example-agent.pdf
-          cp author-kit/paper-agent.txt kit-site/author-kit/roar2027-example-agent.txt
-          cp author-kit/paper-agent.roar.json kit-site/author-kit/roar2027-example.roar.json
-          cp author-kit/generation-log.jsonl kit-site/author-kit/roar2027-example-log.jsonl
-          cp author-kit/example-human-p1.jpg author-kit/example-agent-p1.jpg kit-site/author-kit/
-          cd author-kit
-          zip -r -X -q ../kit-site/downloads/roar2027-author-kit.zip \
-            roar2027.cls paper.tex references.bib data Makefile build.sh DEPENDS.txt README.md AGENTS.md \
-            RUBRIC.md LOGS.md roar-log.schema.json roar_check.py generation-log.jsonl
-          cd ..
-          unzip -l kit-site/downloads/roar2027-author-kit.zip
-          ls -la kit-site/author-kit
+          unzip -q kit-site/downloads/roar2027-author-kit.zip -d "$RUNNER_TEMP/kit"
+          cmp author-kit/.roar/submission.json "$RUNNER_TEMP/kit/example-snapshot/submission.json"
+          cmp author-kit/.roar/source.tar "$RUNNER_TEMP/kit/example-snapshot/source.tar"
+          cd "$RUNNER_TEMP/kit"
+          mv data ../published-data
+          make verify
+          diff -r ../published-data data
+          diff -u "$GITHUB_WORKSPACE/author-kit/paper-agent.roar.json" paper-agent.roar.json
       - name: Upload the site files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""roar check: is this LAION ROAR 2027 submission ready? (preview v0.1)
+"""roar check: is this LAION ROAR 2027 submission ready? (preview v0.2)
 
 Checks the build of both editions, the claims manifest, the LaTeX source for hidden text, the
-references and the generation log (see LOGS.md), and prints a report, or JSON with --json.
+references, generation log, reproduction plan, run reports and pinned source archive.
+Use make verify for the example and make submission for a real paper.
 Exit code 0 means no errors. Uses only the Python standard library (3.8 or newer).
 
     python3 roar_check.py                       # paper.tex and generation-log.jsonl here
@@ -13,7 +14,6 @@ Exit code 0 means no errors. Uses only the Python standard library (3.8 or newer
 
 import argparse
 import gzip
-import hashlib
 import json
 import re
 import shutil
@@ -25,7 +25,9 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.1"
+import roar_reproduce as repro
+
+VERSION = "0.2"
 OK, WARN, FAIL = "ok", "warn", "fail"
 
 
@@ -68,15 +70,7 @@ class Report:
                 print(f"      \u2026 and {len(item['details']) - 8} more")
         errors, warnings = self.count(FAIL), self.count(WARN)
         print(f"\n{errors} error{'s' * (errors != 1)}, {warnings} warning{'s' * (warnings != 1)}"
-              + (": ready to submit" if not errors else ": fix the errors before you submit"))
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+              + (": checks passed" if not errors else ": fix the errors before you submit"))
 
 
 def line_of(text, pos):
@@ -94,19 +88,21 @@ def check_build(r, d, paper):
     else:
         r.ok("Human and agent editions are built")
         if tex.exists() and any(p.stat().st_mtime < tex.stat().st_mtime for p in pdfs):
-            r.warn(f"{tex.name} changed after the last build; run make again")
+            r.fail(f"{tex.name} changed after the last build; run make again")
     # The agent edition is plain text; its PDF is the same text, rendered.
     txt = d / f"{paper}-agent.txt"
-    if not txt.exists():
-        r.warn(f"{txt.name} is missing: the agent edition as plain text (install pdftotext from"
+    if not txt.is_file() or not txt.read_bytes().strip():
+        r.fail(f"{txt.name} is missing: the agent edition as plain text (install pdftotext from"
                " poppler, then run make agent)")
     elif pdfs[1].exists() and txt.stat().st_mtime < pdfs[1].stat().st_mtime:
-        r.warn(f"{txt.name} is older than {pdfs[1].name}; run make agent again")
+        r.fail(f"{txt.name} is older than {pdfs[1].name}; run make agent again")
     else:
         r.ok(f"Agent edition as plain text: {txt.name}")
 
     human_m, agent_m = d / f"{paper}-human.roar.json", d / f"{paper}-agent.roar.json"
-    if human_m.exists() and agent_m.exists():
+    if not human_m.is_file():
+        r.fail(f"{human_m.name} is missing (make human writes it)")
+    elif agent_m.exists():
         try:
             a = json.loads(human_m.read_text(encoding="utf-8"))
             b = json.loads(agent_m.read_text(encoding="utf-8"))
@@ -121,8 +117,8 @@ def check_build(r, d, paper):
             else:
                 diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
                 r.fail("The editions were built from different versions; rebuild both", diff)
-        except json.JSONDecodeError:
-            pass  # reported in the manifest section
+        except json.JSONDecodeError as exc:
+            r.fail("Invalid edition manifest", [str(exc)])
 
     problems, overfull = [], []
     for log in (d / f"{paper}-human.log", d / f"{paper}-agent.log"):
@@ -175,10 +171,8 @@ def check_manifest(r, d, paper):
         r.ok(f"Metadata complete ({len(FIELDS)} fields)")
     for key in ("logs", "repository"):
         value = str(m.get(key, ""))
-        if value and not value.startswith("https://"):
-            r.warn(f"'{key}' should be a public https:// URL", [value])
-        elif "example.org" in value:
-            r.warn(f"'{key}' still points to the example URL", [value])
+        if not repro.public_url(value):
+            r.fail(f"'{key}' needs a public HTTPS URL", [value])
     ctype = str(m.get("contribution_type", ""))
     if ctype and not NOT_SET.search(ctype):
         if ctype not in TYPES:
@@ -188,8 +182,6 @@ def check_manifest(r, d, paper):
         if ctype == "Position" and not re.search(r"\bargu", str(m.get("abstract", "")), re.I):
             r.warn("A position paper states its position in the abstract"
                    " (for example: 'This paper argues that ...')")
-    if str(m.get("status", "")).lower() == "example" or m.get("id") == "0001":
-        r.warn("This is still the example paper (id 0001, status Example); set your own \\roarset")
     if len(str(m.get("abstract", "")).split()) < 50:
         r.warn("The abstract is shorter than 50 words")
 
@@ -214,8 +206,8 @@ def check_manifest(r, d, paper):
         r.ok(f"{len(figures)} figure(s), each with a description")
     for f in figures:
         data = str(f.get("data", ""))
-        if data and not data.startswith("http") and not (d / data).exists():
-            r.warn(f"Figure {f.get('figure')}: data file not found", [data])
+        if not data or (not repro.public_url(data) and not repro.local(d, data).is_file()):
+            r.fail(f"Figure {f.get('figure')}: data file not found", [data])
     return m
 
 
@@ -293,6 +285,9 @@ def check_source(r, d, paper):
         r.fail(f"{tex_path.name} not found")
         return
     raw = tex_path.read_text(encoding="utf-8", errors="replace")
+    # The worked example generates a TeX fragment containing its claims and figure.
+    fragments = (d / "data").glob("*.tex")
+    raw += "".join("\n" + p.read_text(encoding="utf-8", errors="replace") for p in sorted(fragments))
     tex = strip_comments(raw)
     found = hidden_in(tex)
     for m in ZERO_WIDTH.finditer(raw):
@@ -543,6 +538,8 @@ def check_log(r, d, paper, log_arg, manifest):
 
     errors = []
     header, footer = records[0], records[-1]
+    if manifest and header.get("paper_id") != manifest.get("id"):
+        errors.append("header: paper_id does not match the paper")
     if header.get("type") != "header":
         errors.append("the first record must be the header")
     elif header.get("schema") != "roar-log/0.1":
@@ -609,10 +606,10 @@ def check_log(r, d, paper, log_arg, manifest):
             redacted += 1
         ref = ev.get("content_ref")
         if isinstance(ref, dict):
-            ref_path = path.parent / str(ref.get("path", ""))
+            ref_path = repro.local(path.parent, ref.get("path"))
             if not ref_path.is_file():
                 refs_missing.append(f"{where}: {ref.get('path')}")
-            elif sha256(ref_path) != ref.get("sha256"):
+            elif repro.sha256(ref_path) != ref.get("sha256"):
                 errors.append(f"{where}: {ref.get('path')} does not match its sha256")
         if kind == "message":
             if ev.get("model") not in models:
@@ -681,16 +678,18 @@ def check_log(r, d, paper, log_arg, manifest):
 
     # The log must end with exactly the submitted files, as the agent wrote them.
     outputs = [o for o in footer.get("outputs") or [] if isinstance(o, dict)]
-    if not any(Path(str(o.get("path", ""))).name == f"{paper}.tex" for o in outputs):
+    if len({o.get("path") for o in outputs}) != len(outputs):
+        r.fail("Duplicate file paths in the log footer")
+    if not any(o.get("path") == f"{paper}.tex" for o in outputs):
         r.fail(f"The footer's 'outputs' must include {paper}.tex with its SHA-256")
     differ, unseen, outside, matched = [], [], [], []
     for out in outputs:
         name, digest = str(out.get("path", "")), out.get("sha256")
-        f = d / name
+        f = repro.local(d, name)
         if not f.is_file():
             unseen.append(name)
             continue
-        if sha256(f) != digest:
+        if repro.sha256(f) != digest:
             differ.append(f"{name}: the file here is not the one the log ends with")
             continue
         matched.append(name)
@@ -700,12 +699,12 @@ def check_log(r, d, paper, log_arg, manifest):
             outside.append(f"{name}: changed after the agent's last recorded write")
     if differ:
         r.fail("The files here differ from the log's footer (the log or the files are out of date)", differ)
-    elif matched:
-        r.ok("The log ends with exactly these files", matched)
+    elif matched and not unseen:
+        r.ok("Submitted file hashes match the log footer", matched)
     if outside:
         r.fail("Submitted files the log does not show the agent writing (edited by hand?)", outside)
     if unseen:
-        r.warn("Files listed in the footer but not found here, so not checked", unseen)
+        r.fail("Files listed in the footer are missing", unseen)
 
     leaks = sorted({what for pattern, what in SECRETS if re.search(pattern, raw)})
     if leaks:
@@ -718,6 +717,57 @@ def check_log(r, d, paper, log_arg, manifest):
         undeclared = sorted({m["family"] for m in models.values() if m["family"].lower() not in declared})
         if undeclared:
             r.warn("Model families in the log that \\roarset{models} does not mention", undeclared)
+    files = {path.relative_to(d).as_posix()}
+    for ev in events:
+        if isinstance(ev.get("content_ref"), dict):
+            files.add((path.parent / ev["content_ref"]["path"]).relative_to(d).as_posix())
+    return set(matched), files
+
+
+def check_reproduction(r, root, manifest, logged, args):
+    r.start("Reproducibility")
+    plan = repro.read_plan(root)
+    labels = [claim["label"] for claim in manifest["claims"]]
+    if len(set(labels)) != len(labels) or set(labels) != set(plan["claims"]):
+        r.fail("Every claim label must occur exactly once in the paper and reproduce.json",
+               sorted(set(labels) ^ set(plan["claims"])))
+    files, log_files = logged
+    required = repro.sources(plan) | {"data/" + name for name in plan.get("outputs", [])}
+    required.update(p.name for p in root.glob("*.bib"))
+    for figure in manifest.get("figures", []):
+        name = figure.get("data")
+        if repro.public_url(name):
+            if name not in {entry["url"] for entry in plan.get("external", [])}:
+                r.fail("External figure data needs a pinned external input", [name])
+        elif name:
+            required.add(name)
+    if required - files:
+        r.fail("Reproduction files missing from the log footer", sorted(required - files))
+
+    example = manifest.get("status") == "Example" and manifest.get("id") == "0001"
+    if args.submission or not example:
+        placeholders = {"author_agents": "ExampleAgent", "models": "Example-LM",
+                        "framework": "Example Framework", "operator": "~A_Operator1",
+                        "logs": "roar2027-example-log"}
+        if (manifest.get("status") != "Submitted" or not repro.text(manifest.get("id"))
+                or manifest["id"] in ("0000", "0001")
+                or any(marker in manifest.get(key, "") for key, marker in placeholders.items())):
+            r.fail("Replace the example metadata and set status = Submitted before submitting")
+    if "no_experiments" in plan:
+        r.ok("Proof or argument evidence declared for each claim", [plan["no_experiments"]])
+    else:
+        repro.verify_reports(root, plan)
+        r.ok("Smoke and full run reports match current inputs, evidence and metric tolerances")
+
+    r.start("Git submission record")
+    if example and not args.submission and not args.pin and not (root / ".roar/submission.json").exists():
+        r.ok("Unpinned template example only. Real submissions require make submission.")
+    elif not r.count(FAIL):
+        required = files | log_files | {"Makefile", "agent-text.sh", "roar2027.cls",
+                                        "roar_check.py", "roar_reproduce.py"}
+        commit = repro.check_pin(root, manifest["repository"], required, args.pin)
+        r.ok("Submission snapshot matches the clean Git commit", [commit, ".roar/submission.json"])
+        return commit
 
 
 # ------------------------------------------------------------------ main
@@ -732,20 +782,32 @@ def main():
     ap.add_argument("--online", action="store_true", help="look references up on arXiv and Crossref")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     ap.add_argument("--strict", action="store_true", help="fail on warnings too")
+    ap.add_argument("--pin", action="store_true", help="create the Git archive and submission record")
+    ap.add_argument("--submission", action="store_true", help="reject example papers and require a Git pin")
     ap.add_argument("--version", action="version", version=f"roar check {VERSION}")
     args = ap.parse_args()
 
-    d = Path(args.dir)
+    d = Path(args.dir).resolve()
     r = Report()
-    check_build(r, d, args.paper)
-    manifest = check_manifest(r, d, args.paper)
-    check_source(r, d, args.paper)
-    check_references(r, d, args.online)
-    check_log(r, d, args.paper, args.log, manifest)
-
+    commit = None
+    try:
+        check_build(r, d, args.paper)
+        manifest = check_manifest(r, d, args.paper)
+        check_source(r, d, args.paper)
+        check_references(r, d, args.online)
+        logged = check_log(r, d, args.paper, args.log, manifest)
+        if args.strict and r.count(WARN):
+            r.fail("Strict mode rejects warnings")
+        if manifest and logged:
+            commit = check_reproduction(r, d, manifest, logged, args)
+    except subprocess.CalledProcessError as exc:
+        r.fail("Git could not verify the submission. Use a clean checkout with a commit.",
+               [str(exc)])
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
+        r.fail("Invalid or missing submission input", [str(exc)])
     if args.json:
         print(json.dumps({"tool": "roar check", "version": VERSION, "paper": f"{args.paper}.tex",
-                          "errors": r.count(FAIL), "warnings": r.count(WARN), "checks": r.items},
+                          "git_commit": commit, "errors": r.count(FAIL), "warnings": r.count(WARN), "checks": r.items},
                          indent=2, ensure_ascii=False))
     else:
         r.print_text(args.paper)

@@ -1,0 +1,3 @@
+Experiment: CPython 3.14.6, standard library only. Compatible with Python 3.8+.
+No model weights, credentials, GPU, third-party packages or internet access.
+Paper: TeX Live 2026 with DEPENDS.txt, latexmk and Poppler (pdftotext).

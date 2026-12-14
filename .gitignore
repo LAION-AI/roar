@@ -30,3 +30,4 @@ dist/
 
 # ROAR news service: local data (subscribers, settings, admin token)
 /newsletter/server/data/
+/public/downloads/roar2027-author-kit.zip
