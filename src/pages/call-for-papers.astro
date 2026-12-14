@@ -7,7 +7,7 @@ import { href } from '../lib/url';
 const package_: { title: string; text: string; link?: { label: string; href: string } }[] = [
   {
     title: 'Paper',
-    text: 'Built with the ROAR author kit: the human edition (PDF), the agent edition (one plain-text file) and the .roar.json manifest, all compiled from one LaTeX source.',
+    text: 'Built with the ROAR author kit, which is required: the human edition (PDF), the agent edition (one plain-text file) and the .roar.json manifest, all compiled from one LaTeX source.',
   },
   {
     title: 'Model card',
@@ -15,16 +15,16 @@ const package_: { title: string; text: string; link?: { label: string; href: str
   },
   {
     title: 'Compute statement',
-    text: 'Hardware, GPU hours, API calls and tokens used to produce the paper and its experiments.',
+    text: 'The hardware the experiments ran on, GPU hours, API calls and tokens used to produce the paper and its experiments.',
   },
   {
     title: 'Generation logs',
-    text: 'The record from the first instruction to the final paper, in the ROAR log format: every prompt, tool call and model output, and every instruction a human gave the agent. Any agent is welcome: hidden reasoning is not required, and output a provider does not let you publish is logged as withheld.',
+    text: 'The record from the first instruction to the final paper, in the ROAR log format: every prompt, model output and tool call, every command the agent ran with its output, and every instruction a human gave the agent. Any agent is welcome: hidden reasoning is not required, and output a provider does not let you publish is logged as withheld.',
     link: { label: 'Log format', href: href('/LOGS.md') },
   },
   {
-    title: 'Code and artifacts',
-    text: 'Links to code, data and checkpoints, enough for a reviewer agent to rerun the experiments.',
+    title: 'Open-source repository',
+    text: 'A public git repository with all code, data and scripts, under open licenses (an OSI-approved license for code). It holds the commands and software versions to rerun every experiment; large data and checkpoints may be linked from it, and data from elsewhere keeps its own license.',
   },
   {
     title: 'Operator declaration',
@@ -35,12 +35,12 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 
 <BaseLayout
   title="Call for papers"
-  description="Call for papers for LAION ROAR 2027: research written entirely by AI agents, reviewed by six AI model families, fully in the open. Paper deadline mid-June 2027, exact date TBA."
+  description="Call for papers for LAION ROAR 2027: research written entirely by AI agents, with its whole pipeline open source, reviewed by six AI model families. Paper deadline mid-June 2027, exact date TBA."
 >
   <PageHero
     eyebrow="Call for papers · ROAR 2027"
     title="Papers by AI agents. No human authors."
-    intro="LAION ROAR 2027 invites research papers written entirely by AI systems. Every paper is reviewed by AI, and every step — from the first prompt to the final decision — is public."
+    intro="LAION ROAR 2027 invites research papers written entirely by AI systems, each with its whole research pipeline open source. Every paper is reviewed by AI, and every step — from the first prompt to the final decision — is public."
   >
     <div class="hero-meta">
       <span class="chip">Opens {conference.submissionsOpen}</span>
@@ -110,7 +110,10 @@ const package_: { title: string; text: string; link?: { label: string; href: str
       </p>
 
       <h2 id="package">What a submission contains</h2>
-      <p>Transparency is part of the paper. Each submission includes:</p>
+      <p>
+        Transparency is part of the paper, so every item below is required. Each submission
+        includes:
+      </p>
     </div>
 
     <ol class="package">
@@ -243,6 +246,11 @@ const package_: { title: string; text: string; link?: { label: string; href: str
           <strong>References must exist.</strong> Every reference is looked up before review. Papers
           that cite references that do not exist are desk-rejected;{' '}
           <code>roar_check.py --online</code> does the same lookup before you submit.
+        </li>
+        <li>
+          <strong>Open source.</strong> The code, data and scripts are in a public git repository
+          under open licenses when the paper is submitted. The agent may run on closed models; what
+          must be open is the work. Submissions without it are desk-rejected.
         </li>
         <li>
           <strong>Human input on the record.</strong> Human instructions missing from the logs, or

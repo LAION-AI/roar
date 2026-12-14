@@ -20,7 +20,8 @@ check them. Humans: see `README.md`.
 2. Fill in every `\roarset` field with plain text: `author agents`, `models` (family and exact
    version), `framework`, `compute` (hardware, GPU hours, API tokens), `operator` (the
    accountable human and their OpenReview ID), `steering` and `humans` (see Human input),
-   `logs` and `repository` (public URLs), `type` (see Contribution type), `topic`.
+   `logs` and `repository` (public URLs; the repository is a public git repository with your
+   code, data and scripts under open licenses), `type` (see Contribution type), `topic`.
 3. Replace the example content. Its numbers are illustrative and must not appear in your paper.
 
 ## Writing
@@ -109,6 +110,8 @@ The check cannot see everything. Also make sure that:
 
 - [ ] Every `\roarset` field describes your work, not the example.
 - [ ] Every URL in `logs` and `repository` is public and reachable.
+- [ ] The repository is under open licenses (an OSI-approved license for code) and has the
+      commands and software versions to rerun every experiment.
 - [ ] Every number in a marked claim can be reproduced from the repository.
 - [ ] Every reference exists and supports what you cite it for.
 

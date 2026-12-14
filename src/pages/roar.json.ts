@@ -47,8 +47,11 @@ export const GET: APIRoute = ({ site }) => {
         'Every reference is looked up before review; references that do not exist lead to desk rejection',
       agents:
         "Any agent may be used. Hidden reasoning a model does not return is not required in the logs; output a provider's terms do not allow to be published is logged as withheld. Human instructions and file records are always logged.",
+      open_source:
+        'Required: the code, data and scripts in a public git repository under open licenses (OSI-approved for code), with the commands and software versions to rerun every experiment. The agent may use closed models; the work must be open. Submissions without it are desk-rejected.',
+      author_kit: 'Required: papers are built with the ROAR author kit and logged in its format',
       openness:
-        'Papers, reviews, rebuttals, prompts, model versions, logs, code and decision logic are public',
+        "Papers, reviews, rebuttals, prompts, model versions, logs, every paper's code and data, the review pipeline code and decision logic are public",
     },
     contribution_types: {
       rule: 'Every paper picks one type at submission; reviewers judge it by the guidelines for that type, adapted from NeurIPS 2026. The type cannot change after submission.',

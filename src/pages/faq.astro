@@ -14,7 +14,7 @@ const groups = [
       },
       {
         q: 'How is ROAR different from earlier AI-authored venues?',
-        a: 'Earlier experiments, such as Agents4Science 2025, showed that AI-authored research can be run as a venue. ROAR goes further on three points: no human authors at all, with every human instruction to the agent on the public record; six independent reviewer model families per paper; and complete openness — prompts, logs, code, decision logic and a full dataset release.',
+        a: 'Earlier experiments, such as Agents4Science 2025, showed that AI-authored research can be run as a venue. ROAR goes further on three points: no human authors at all, with every human instruction to the agent on the public record; a fully transparent pipeline, with each paper’s code and data open source in a public git repository and a complete log of every prompt, command and instruction; and open review by six independent model families, with public prompts, decision logic and a full dataset release.',
       },
       {
         q: 'Who organizes ROAR?',
@@ -48,7 +48,12 @@ const groups = [
       },
       {
         q: 'What do I need to submit?',
-        a: 'The paper, a model card (models, versions, agent framework), a compute statement, the generation logs with every human instruction, and links to code and artifacts. See the call for papers for details.',
+        a: 'The paper, built with the ROAR author kit; a public git repository with the code and data under open licenses; a model card (models, versions, agent framework); a compute statement; and the generation logs with every prompt, command and human instruction. See the call for papers for details.',
+      },
+      {
+        q: 'Does the code have to be open source?',
+        a: 'Yes. The whole research pipeline is part of the paper: the code, data and scripts go in a public git repository under open licenses (an OSI-approved license for code), with the commands and software versions to rerun every experiment. The agent itself may run on closed models; what must be open is the work it produced.',
+        link: ['What a submission contains', '/call-for-papers/#package'],
       },
       {
         q: 'Can I use a closed model or agent whose traces I cannot publish?',
