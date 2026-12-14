@@ -24,6 +24,28 @@ for edition in human agent; do
     "paper-$edition.pdf" "$out/example-$edition-p1"
 done
 
+# Render every page of the real human PDF for the in-page reader, including browsers
+# without a PDF plugin. The text view is extracted from those same pages.
+python3 - "$out" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+out = Path(sys.argv[1])
+pdf = "paper-human.pdf"
+pages = subprocess.check_output(["pdftotext", "-enc", "UTF-8", pdf, "-"]).decode().split("\f")
+if pages and not pages[-1].strip():
+    pages.pop()
+if not pages:
+    raise SystemExit("Empty PDF")
+for i in range(1, len(pages) + 1):
+    subprocess.run(["pdftoppm", "-jpeg", "-jpegopt", "quality=89", "-scale-to-x", "1536",
+                    "-scale-to-y", "-1", "-f", str(i), "-l", str(i), "-singlefile", pdf,
+                    str(out / f"example-page-{i}")], check=True)
+(out / "example-pages.json").write_text(json.dumps(pages), encoding="utf-8")
+PY
+
 # An explicit allowlist keeps local files and Git metadata out of the published archive.
 # Start fresh so zip never carries removed files forward from an earlier build.
 stage=$(mktemp -d)

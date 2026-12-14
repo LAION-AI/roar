@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { drawBackdrop, drawFloorLabel, drawPoster, posterInfo, type PosterInfo } from './posters';
+import {
+  drawBackdrop,
+  drawBlob,
+  drawFloorLabel,
+  drawPoster,
+  posterInfo,
+  type PosterInfo,
+} from './posters';
+import { drawExample, example } from './example-poster';
 
 export interface PosterSpot {
   mesh: THREE.Mesh;
@@ -106,13 +114,20 @@ export function buildHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   runner.position.set(0, 0.01, 1.5);
   scene.add(runner);
 
-  // Ceiling light strips (above the backdrop's top edge, so they never cross it)
-  const stripMat = new THREE.MeshBasicMaterial({ color: 0xdfe9f2 });
-  for (const z of [-2, 9]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(34, 0.08, 0.35), stripMat);
-    strip.position.set(0, 14, z);
+  // Recessed aisle lighting frames the path to the podium.
+  const stripMat = new THREE.MeshBasicMaterial({ color: 0x739ab9 });
+  for (const x of [-2.46, 2.46]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.008, 29.8), stripMat);
+    strip.position.set(x, 0.014, 1.5);
     scene.add(strip);
   }
+  const wash = new THREE.MeshBasicMaterial({
+    map: texture(drawBlob('95,171,234', 0.44), renderer),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const pool = new THREE.PlaneGeometry(6.6, 6.6);
 
   // Poster stands: double-sided boards in two rows
   const boardMat = new THREE.MeshStandardMaterial({
@@ -135,6 +150,10 @@ export function buildHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       const board = new THREE.Mesh(boardGeo, boardMat);
       board.position.set(x, poleY, z);
       scene.add(board);
+      const light = new THREE.Mesh(pool, wash);
+      light.rotation.x = -Math.PI / 2;
+      light.position.set(x, 0.016, z);
+      scene.add(light);
       frames.push(board);
       solids.push({ minX: x - 0.98, maxX: x + 0.98, minZ: z - 0.08, maxZ: z + 0.08 });
       for (const lx of [-0.65, 0.65]) {
@@ -143,10 +162,11 @@ export function buildHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
         scene.add(leg);
       }
       for (const side of [1, -1]) {
-        const info = posterInfo(seed, false, LAYOUT.topics[col]);
+        const featured = x === 0 && z === LAYOUT.rowZs[0] && side === 1;
+        const info = featured ? example : posterInfo(seed, false, LAYOUT.topics[col]);
         const mesh = new THREE.Mesh(
           posterGeo,
-          posterMaterial(texture(drawPoster(info, seed), renderer)),
+          posterMaterial(texture(featured ? drawExample() : drawPoster(info, seed), renderer)),
         );
         mesh.position.set(x, poleY, z + side * 0.045);
         if (side < 0) mesh.rotation.y = Math.PI;
@@ -178,7 +198,7 @@ export function buildHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       map,
       color: 0xf5c84c,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.48,
       depthWrite: false,
     });
     for (const z of [0, 10.2]) {
@@ -210,6 +230,9 @@ export function buildHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     );
     step.position.set(0, 0.15 * (i + 1), LAYOUT.podiumZ + 3.5 + 0.6 * (2 - i) + 0.3);
     podium.add(step);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(10 - i * 0.6, 0.025, 0.04), stripMat);
+    trim.position.set(step.position.x, 0.3 * (i + 1), step.position.z + 0.3);
+    podium.add(trim);
   }
   scene.add(podium);
 

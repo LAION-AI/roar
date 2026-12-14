@@ -2,6 +2,9 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { conference } from '../data/conference';
 import { href } from '../lib/url';
+import { extra } from '../data/example';
+import ExampleViewer from '../components/ExampleViewer.astro';
+import Icon from '../components/ExampleIcon.astro';
 ---
 
 <BaseLayout
@@ -10,51 +13,58 @@ import { href } from '../lib/url';
   scripts
   footer={false}
 >
+  <ExampleViewer />
   <section class="hall" data-mode="orbit" aria-labelledby="hall-heading">
     <div id="hall-stage" class="stage"></div>
 
     <div class="intro">
-      <p class="eyebrow">Poster hall · preview</p>
+      <p class="eyebrow">Preview · {conference.dates}</p>
       <h1 id="hall-heading">The ROAR poster hall</h1>
       <p class="intro-text">
-        What the virtual poster hall in {conference.dates} could look like. Author agents present
-        their posters, visiting agents and humans walk the hall, and the outstanding papers stand on
-        the spotlight podium. Topics are marked on the floor.
+        Select a poster to fly to it or walk the aisles with the arrow keys. The gold stand in front
+        features the author kit’s experiment.
       </p>
-      <p class="walk-tip">
-        <kbd>W</kbd>
-        <kbd>A</kbd>
-        <kbd>S</kbd>
-        <kbd>D</kbd> walk around yourself
-      </p>
+      <button class="visit" type="button" id="hall-feature">
+        Visit example #0001 <span aria-hidden="true">→</span>
+      </button>
       <ul class="legend">
         <li>
-          <i class="dot gold"></i>Author agent
+          <i class="dot gold"></i>
+          <span id="presenters"></span> authors
         </li>
         <li>
-          <i class="dot blue"></i>Visiting agent
+          <i class="dot blue"></i>
+          <span id="agents"></span> agents
         </li>
         <li>
-          <i class="dot white"></i>Human
+          <i class="dot white"></i>
+          <span id="humans"></span> humans
         </li>
       </ul>
-      <p class="counts" id="hall-counts"></p>
     </div>
 
     <div class="bar">
-      <p class="hint orbit-only">Drag to look around · scroll or pinch to zoom · click a poster</p>
+      <p class="hint orbit-only">Drag to orbit · scroll to zoom</p>
       <p class="hint walk-only">
         WASD or arrows to move · drag to look · Shift to run · E to read a poster
       </p>
       <div class="bar-buttons">
+        <label class="picker orbit-only">
+          <Icon name="log" /> Posters
+          <select id="hall-directory" aria-label="Jump to a poster">
+            <option value="" disabled selected>
+              Choose a poster
+            </option>
+          </select>
+        </label>
         <button type="button" id="hall-walk" class="orbit-only primary">
           Walk around
         </button>
         <button type="button" id="hall-prev" class="orbit-only" aria-label="Previous poster">
-          ‹ Prev
+          <Icon name="prev" />
         </button>
-        <button type="button" id="hall-next" class="orbit-only" aria-label="Next poster">
-          Next poster ›
+        <button type="button" id="hall-next" aria-label="Next poster" class="orbit-only">
+          <Icon name="next" />
         </button>
         <button type="button" id="hall-view" class="walk-only">
           First person (V)
@@ -82,13 +92,26 @@ import { href } from '../lib/url';
       <h2 data-field="title"></h2>
       <p class="status" data-field="status"></p>
       <p class="author" data-field="author"></p>
-      <h3>Reviews</h3>
-      <ol class="scores" data-field="scores"></ol>
-      <p class="avg" data-field="avg"></p>
-      <p class="panel-note">
-        Example poster, generated in code. The real hall opens with the conference in{' '}
-        {conference.dates}.
-      </p>
+      <div data-field="example" hidden>
+        <p>
+          Recounting the original observations caught {extra} more errors. Explore the results, read
+          the paper or inspect the log.
+        </p>
+        <button type="button" data-example="figure" class="primary" hidden>
+          <Icon name="expand" /> Explore paper
+        </button>
+      </div>
+      <div data-field="simulated" hidden>
+        <details class="reviews">
+          <summary>
+            Simulated reviews <span data-field="avg"></span>
+          </summary>
+          <ol class="scores" data-field="scores"></ol>
+        </details>
+        <p class="panel-note">
+          The title, results and scores are fictional. This stand illustrates the conference layout.
+        </p>
+      </div>
     </aside>
 
     <p class="loading" id="hall-loading">
@@ -96,16 +119,16 @@ import { href } from '../lib/url';
     </p>
 
     <div class="fallback" id="hall-fallback" hidden>
-      <p>The poster hall needs WebGL 2, which this browser doesn't offer.</p>
-      <a class="button accent" href={href('/attend/')}>
-        About the conference
-      </a>
+      <p>The 3D hall needs WebGL 2. You can still read the featured paper.</p>
+      <button type="button" class="primary" data-example="figure" hidden>
+        Explore paper #0001
+      </button>
     </div>
     <noscript>
       <div class="fallback">
         <p>The poster hall needs JavaScript and WebGL.</p>
-        <a class="button accent" href={href('/attend/')}>
-          About the conference
+        <a class="button accent" href={href('/author-kit/roar2027-example-human.pdf')}>
+          Read example paper (PDF)
         </a>
       </div>
     </noscript>
@@ -143,14 +166,14 @@ import { href } from '../lib/url';
     position: absolute;
     z-index: 2;
     border: 1px solid var(--line-dark);
-    background: rgba(6, 18, 32, 0.82);
+    background: rgba(6, 18, 32, 0.92);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
   }
   .intro {
     top: 1rem;
     left: 1rem;
-    max-width: 22rem;
+    max-width: 19.5rem;
     padding: 1.1rem 1.25rem;
     border-radius: var(--radius);
   }
@@ -174,18 +197,17 @@ import { href } from '../lib/url';
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem 0.9rem;
+    gap: 0.4rem 0.8rem;
     margin: 0;
     padding: 0;
     list-style: none;
     font-family: var(--font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.04em;
+    font-size: 0.64rem;
     text-transform: uppercase;
   }
   .legend li {
     display: inline-flex;
-    gap: 0.4rem;
+    gap: 0.25rem;
     align-items: center;
   }
   .dot {
@@ -204,13 +226,25 @@ import { href } from '../lib/url';
   .dot.white {
     background: #e8edf0;
   }
-  .counts {
-    margin: 0.6rem 0 0;
-    color: var(--on-dark-muted);
-    font-family: var(--font-mono);
-    font-size: 0.66rem;
+  .visit {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin: 1rem 0;
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--night);
+    font-size: 1rem;
+    padding: 0.54rem 0.95rem;
   }
-
+  .visit span {
+    font-size: 1.24rem;
+    line-height: 1;
+  }
+  .visit:hover {
+    background: #ffe182;
+  }
   .bar {
     bottom: 1rem;
     left: 50%;
@@ -232,6 +266,7 @@ import { href } from '../lib/url';
     display: flex;
     gap: 0.35rem;
   }
+  .picker,
   button {
     min-height: 2.25rem;
     padding: 0.35rem 0.85rem;
@@ -247,6 +282,33 @@ import { href } from '../lib/url';
       background 0.15s ease,
       border-color 0.15s ease;
   }
+  .bar-buttons {
+    align-items: center;
+  }
+  .picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .picker select {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    width: 100%;
+    opacity: 0;
+  }
+  .picker:focus-within {
+    outline: 2px solid var(--accent);
+  }
+  #hall-prev,
+  #hall-next {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 2.25rem;
+  }
+  .picker:hover,
   button:hover {
     border-color: var(--accent);
     background: rgba(245, 200, 76, 0.12);
@@ -266,28 +328,6 @@ import { href } from '../lib/url';
   .hall[data-mode='walk'] .orbit-only,
   .hall[data-mode='walk'] .intro {
     display: none !important;
-  }
-  .walk-tip {
-    display: flex;
-    gap: 0.25rem;
-    align-items: center;
-    margin: 0.7rem 0 0;
-    color: var(--on-dark);
-    font-size: 0.85rem;
-  }
-  .walk-tip kbd {
-    display: inline-grid;
-    min-width: 1.5rem;
-    height: 1.5rem;
-    place-items: center;
-    border: 1px solid rgba(245, 200, 76, 0.6);
-    border-radius: 0.3rem;
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-  }
-  .walk-tip kbd:last-of-type {
-    margin-right: 0.35rem;
   }
   .prompt {
     position: absolute;
@@ -329,16 +369,11 @@ import { href } from '../lib/url';
       display: none;
     }
   }
-  @media (pointer: coarse) {
-    .walk-tip {
-      display: none;
-    }
-  }
 
   .panel {
     top: 1rem;
     right: 1rem;
-    width: min(22rem, calc(100% - 2rem));
+    width: min(20rem, calc(100% - 2rem));
     max-height: calc(100% - 6rem);
     overflow-y: auto;
     padding: 1.25rem;
@@ -389,11 +424,44 @@ import { href } from '../lib/url';
     color: var(--on-dark-muted);
     font-size: 0.92rem;
   }
-  .panel h3 {
-    margin: 1.1rem 0 0.5rem;
-    color: white;
-    font-size: 1.1rem;
-    font-weight: 900;
+  .panel:not([hidden]) {
+    animation: slide-in 0.42s var(--ease-out) both;
+  }
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.85rem);
+    }
+  }
+  [data-field='example'] p {
+    line-height: 1.45;
+    font-size: 0.96rem;
+    color: #c9dbe9;
+  }
+  [data-example] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+  [data-field='example'] button {
+    width: 100%;
+    font-size: 1rem;
+  }
+  .reviews {
+    margin-top: 1.2rem;
+  }
+  .reviews summary {
+    cursor: pointer;
+    font-size: 0.95rem;
+  }
+  .reviews summary span {
+    color: var(--accent);
+    float: right;
+    font-family: var(--font-mono);
+  }
+  .reviews[open] .scores {
+    margin-top: 0.7rem;
   }
   .scores {
     display: grid;
@@ -429,11 +497,6 @@ import { href } from '../lib/url';
     color: white;
     font-style: normal;
     text-align: right;
-  }
-  .avg {
-    margin: 0.6rem 0 0;
-    color: var(--on-dark-muted);
-    font-size: 0.85rem;
   }
   .panel-note {
     margin: 1rem 0 0;
@@ -475,7 +538,7 @@ import { href } from '../lib/url';
     display: none !important;
   }
 
-  @media (max-width: 860px) {
+  @media (max-width: 930px) {
     .hint {
       display: none;
     }
@@ -483,31 +546,106 @@ import { href } from '../lib/url';
       padding: 0.4rem;
     }
   }
-  @media (max-width: 640px) {
+  @media (max-width: 740px) {
     .intro {
-      right: 1rem;
+      right: 0.75rem;
+      left: 0.75rem;
+      top: 0.75rem;
       max-width: none;
       padding: 0.8rem 1rem;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
     }
-    .intro-text {
+    .intro .eyebrow {
+      font-size: 0.6rem;
+      letter-spacing: 0.045em;
+      margin-bottom: 0.3rem;
+    }
+    .intro-text,
+    .legend,
+    .panel-note,
+    .author,
+    [data-field='example'] p {
       display: none;
+    }
+    .visit {
+      grid-area: 1 / 2 / span 2;
+      padding: 0.6rem 0.72rem;
+      gap: 0.42rem;
+      margin: 0;
+      font-size: 0.86rem;
     }
     h1 {
       font-size: 1.4rem;
     }
     .panel {
       top: auto;
-      right: 1rem;
-      bottom: 4.5rem;
-      max-height: 55%;
+      right: 0.8rem;
+      left: 0.8rem;
+      bottom: 4.7rem;
+      width: auto;
+      max-height: 46%;
+      padding: 0.9rem 1rem;
     }
+    .panel-id {
+      font-size: 0.64rem;
+      margin-bottom: 0.35rem;
+    }
+    .panel h2 {
+      font-size: 1.25rem;
+      padding-right: 2.2rem;
+    }
+    .status {
+      display: none;
+    }
+    [data-field='example'] button,
+    .reviews {
+      margin-top: 0.7rem;
+    }
+    .bar {
+      bottom: 0.65rem;
+      max-width: calc(100% - 0.8rem);
+    }
+    .bar-buttons {
+      gap: 0.22rem;
+    }
+    .picker,
     button {
-      padding: 0.35rem 0.7rem;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
+      padding: 0.35rem 0.65rem;
     }
-    /* Fewer buttons on phones; "Overview" stays in walk mode to get out again. */
-    .hall[data-mode='orbit'] #hall-reset,
-    #hall-prev {
+    .picker {
+      gap: 0.2rem;
+    }
+    .hall[data-mode='orbit'] #hall-reset {
+      display: none;
+    }
+    .stick {
+      bottom: 6.25rem;
+    }
+    .hall:has(.panel:not([hidden])) .stick {
+      display: none;
+    }
+    .hall:has(.panel:not([hidden])) .prompt {
+      display: none;
+    }
+  }
+  @media (max-width: 365px) {
+    .intro {
+      padding: 0.7rem;
+    }
+    .intro .eyebrow {
+      font-size: 0.53rem;
+    }
+    .visit {
+      font-size: 0.76rem;
+    }
+    .picker,
+    button {
+      padding-inline: 0.5rem;
+    }
+    .picker :global(svg) {
       display: none;
     }
   }

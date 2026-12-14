@@ -1,0 +1,1093 @@
+---
+import { href } from '../lib/url';
+import { extra, rows, views, paperTitle } from '../data/example';
+import Icon from './ExampleIcon.astro';
+
+const [range, count, recount] = rows;
+const descriptions = [
+  'Check whether the percentage falls outside 0–100%.',
+  'Also compare the percentage with the printed count.',
+  'Count the original observations and recompute the percentage.',
+];
+---
+
+<dialog id="example-viewer" aria-label="Example paper 0001" data-base={href('/author-kit/')}>
+  <div class="top">
+    <img src={href('/brand/roar-compact-light.svg')} alt="ROAR" width="92" height="24" />
+    <span class="kicker">Example paper 0001</span>
+    <a class="save" download>
+      <Icon name="download" />
+      <span>Download</span> <b></b>
+    </a>
+    <button class="dismiss" aria-label="Close paper viewer" title="Close (Esc)">
+      <Icon name="close" />
+    </button>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Explore the paper">
+    {views.map(({ id, name, format, file }) => (
+      <button
+        role="tab"
+        id={'view-' + id}
+        aria-controls={'pane-' + id}
+        data-file={href('/author-kit/' + file)}
+        data-format={format}
+        data-view={id}
+      >
+        <Icon name={id} />
+        {name}
+      </button>
+    ))}
+  </div>
+  <div class="panes">
+    <div
+      role="tabpanel"
+      class="pane"
+      tabindex="0"
+      aria-labelledby="view-figure"
+      id="pane-figure"
+      hidden
+    >
+      <p class="kicker">Figure 1 · Synthetic tables</p>
+      <h2>Which errors slip through?</h2>
+      <div class="compare">
+        <div class="plot">
+          <div class="total" aria-live="polite" aria-atomic="true">
+            <strong>{recount.caught}</strong> of {recount.errors} errors caught
+          </div>
+          <div class="matrix" aria-hidden="true"></div>
+          <div class="legend">
+            <span>Count + recount</span>
+            <span>Recount only</span>
+            <span>Missed</span>
+          </div>
+        </div>
+        <div class="methods" role="group" aria-label="Choose a check">
+          <p>Each square is one corrupted table. Choose a check to see which errors it catches.</p>
+          {rows.map((row, i) => (
+            <button data-check={i} aria-pressed={i === 2 ? 'true' : 'false'}>
+              <span>
+                <strong>{row.label}</strong>
+                <b>{row.percent}</b>
+              </span>
+              <small>{descriptions[i]}</small>
+            </button>
+          ))}
+          <span class="explanation" aria-live="polite"></span>
+        </div>
+      </div>
+      <button class="finding" data-go="claims">
+        <span class="kicker">Claim C1</span>
+        <span>
+          Recounting detects <mark>{extra} more errors</mark> than the count check.
+        </span>
+        <Icon name="next" />
+      </button>
+    </div>
+
+    <div
+      role="tabpanel"
+      class="pane"
+      tabindex="0"
+      aria-labelledby="view-table"
+      id="pane-table"
+      hidden
+    >
+      <p class="kicker">Table 1 · Results</p>
+      <h2>Three checks, the same tables</h2>
+      <p class="sub">
+        {range.errors} planted errors and {range.controls} clean controls. No false alarms.
+      </p>
+      <table class="summary" aria-label="Detection by check">
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>Caught</th>
+            <th>Missed</th>
+            <th>Detection</th>
+            <th>False alarms</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ label, caught, errors, percent, alarms }) => (
+            <tr>
+              <th scope="row">{label}</th>
+              <td>{caught}</td>
+              <td>{Number(errors) - caught}</td>
+              <td>{percent}</td>
+              <td>{alarms}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div class="trial-bar">
+        <h3>Trial data</h3>
+        <select aria-label="Filter trials">
+          <option value="all">All trials</option>
+          <option value="missed">Missed by Count ({recount.caught - count.caught})</option>
+          <option value="clean">Clean controls ({count.controls})</option>
+        </select>
+      </div>
+      <table class="trials" aria-label="Individual trials, each with 100 observations">
+        <thead>
+          <tr>
+            <th>Actual count</th>
+            <th>Printed count</th>
+            <th>Printed rate</th>
+            <th>Range</th>
+            <th>Count</th>
+            <th>Recount</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div class="pager">
+        <span>✓ = flagged</span>
+        <button data-step="-1" aria-label="Previous trials">
+          <Icon name="prev" />
+        </button>
+        <output></output>
+        <button data-step="1" aria-label="Next trials">
+          <Icon name="next" />
+        </button>
+      </div>
+    </div>
+
+    <div role="tabpanel" aria-labelledby="view-paper" id="pane-paper" hidden>
+      <div class="paper-tools">
+        <button data-page="-1" aria-label="Previous page">
+          <Icon name="prev" />
+        </button>
+        <output></output>
+        <button data-page="1" aria-label="Next page">
+          <Icon name="next" />
+        </button>
+        <div class="scale">
+          <button data-zoom="-1" aria-label="Zoom out">
+            <Icon name="minus" />
+          </button>
+          <button data-zoom="0" aria-label="Reset zoom">
+            100%
+          </button>
+          <button data-zoom="1" aria-label="Zoom in">
+            <Icon name="plus" />
+          </button>
+        </div>
+        <button class="read-text" aria-pressed="false">
+          Text
+        </button>
+      </div>
+      <div class="pages" tabindex="0" aria-label="Paper pages">
+        <img alt={paperTitle} width="1536" height="2172" />
+        <pre hidden></pre>
+      </div>
+    </div>
+
+    <div
+      role="tabpanel"
+      class="pane"
+      tabindex="0"
+      aria-labelledby="view-claims"
+      id="pane-claims"
+      hidden
+    >
+      <div class="view-head">
+        <p class="kicker">Claims manifest</p>
+        <button class="source" aria-pressed="false">
+          Raw JSON
+        </button>
+      </div>
+      <h2>What the paper claims</h2>
+      <div class="entries"></div>
+      <pre class="raw" tabindex="0" hidden></pre>
+      <template>
+        <article class="claim-row">
+          <span class="claim-id"></span>
+          <div>
+            <p></p>
+            <div class="evidence">
+              <button data-go="table">
+                <Icon name="table" /> Table 1
+              </button>
+              <button data-go="paper">
+                <Icon name="paper" /> Page <span></span>
+              </button>
+            </div>
+          </div>
+        </article>
+      </template>
+    </div>
+
+    <div role="tabpanel" class="pane" tabindex="0" aria-labelledby="view-log" id="pane-log" hidden>
+      <div class="view-head">
+        <p class="kicker">Generation log</p>
+        <button class="source" aria-pressed="false">
+          Raw JSONL
+        </button>
+      </div>
+      <h2>How the paper was made</h2>
+      <p class="sub">
+        The dialogue and timestamps are simulated. The run results and file hashes come from the
+        experiment.
+      </p>
+      <div class="entries"></div>
+      <pre class="raw" tabindex="0" hidden></pre>
+      <template>
+        <details>
+          <summary>
+            <time></time>
+            <span class="event">
+              <b></b>
+              <span></span>
+            </span>
+            <Icon name="next" />
+          </summary>
+          <pre tabindex="0"></pre>
+        </details>
+      </template>
+    </div>
+    <p class="message" role="status" hidden></p>
+  </div>
+</dialog>
+<script>
+  import '../scripts/example-viewer';
+</script>
+
+<style>
+  :global(html:has(#example-viewer[open])) {
+    overflow: hidden;
+  }
+  dialog {
+    --sheet: #fcfbf6;
+    --gutter: clamp(1.35rem, 4vw, 3.8rem);
+    padding: 0;
+    width: min(61rem, 94vw);
+    height: min(47rem, 92dvh);
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0.85rem;
+    color: var(--ink);
+    background: var(--sheet);
+    overflow: hidden;
+    box-shadow:
+      0 40px 130px #0008,
+      0 5px 15px #0002;
+    overscroll-behavior: contain;
+  }
+  dialog[open] {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  dialog::backdrop {
+    background: #03101dd6;
+    backdrop-filter: blur(8px);
+    animation: veil 0.35s ease both;
+  }
+  dialog.leaving::backdrop {
+    animation: unveil 0.25s ease both;
+  }
+  @keyframes veil {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes unveil {
+    to {
+      opacity: 0;
+    }
+  }
+  [hidden] {
+    display: none !important;
+  }
+  button,
+  select,
+  .save {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 0.5rem;
+    font: inherit;
+    font-size: 0.95rem;
+    line-height: 1.2;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    padding: 0.55rem 0.85rem;
+    transition:
+      background 0.16s ease,
+      color 0.16s ease,
+      border-color 0.16s ease;
+  }
+  button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  button:enabled:hover,
+  select:hover {
+    background: #e8eeed;
+    border-color: #94a5b3;
+  }
+  :focus-visible {
+    outline-color: #216d9c;
+  }
+  [role='tabpanel']:focus-visible {
+    outline-offset: -3px;
+  }
+  .top,
+  .tabs,
+  .view-head,
+  .trial-bar,
+  .paper-tools,
+  .pager,
+  .scale,
+  .evidence {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+  .top {
+    padding: 0.85rem 1.65rem;
+    gap: 1.1rem;
+  }
+  .top img {
+    width: 5.7rem;
+  }
+  .kicker {
+    margin: 0;
+    font: 0.75rem/1.3 var(--font-mono);
+    color: #4d6576;
+    text-transform: uppercase;
+    letter-spacing: 0.075em;
+  }
+  .top .kicker {
+    border-left: 1px solid var(--line-strong);
+    padding-left: 1.1rem;
+  }
+  .save {
+    margin-left: auto;
+    text-decoration: none;
+    background: var(--ink);
+    color: white;
+    border-color: transparent;
+  }
+  .save:hover {
+    background: var(--accent);
+    color: var(--night);
+  }
+  .save b {
+    font: 0.8rem var(--font-mono);
+  }
+  .dismiss,
+  .pager button,
+  .paper-tools button {
+    width: 2.4rem;
+    height: 2.4rem;
+    padding: 0;
+  }
+  .dismiss {
+    border-radius: 50%;
+  }
+  .tabs {
+    background: var(--night-2);
+    gap: 0;
+    justify-content: space-evenly;
+    padding: 0 5%;
+  }
+  .tabs button {
+    flex: 1;
+    gap: 0.6rem;
+    position: relative;
+    border: 0;
+    border-radius: 0;
+    color: #bed0de;
+    padding: 1rem 0.5rem;
+    font-size: 1.03rem;
+  }
+  .tabs button:hover {
+    background: #ffffff0b;
+    color: white;
+  }
+  .tabs button:focus-visible {
+    outline-offset: -4px;
+    outline-color: var(--accent);
+  }
+  .tabs button[aria-selected='true'] {
+    color: var(--accent);
+    background: #ffffff09;
+  }
+  .tabs button::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.28s var(--ease-out);
+  }
+  .tabs button[aria-selected='true']::after {
+    transform: scaleX(1);
+  }
+  .panes {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+  .pane,
+  .pages {
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .pane {
+    padding: clamp(1.6rem, 4vh, 2.4rem) var(--gutter);
+  }
+  .message {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 2rem;
+    margin: 0;
+    background: var(--sheet);
+    text-align: center;
+  }
+  h2 {
+    margin: 0.45rem 0 1.4rem;
+    font:
+      bold clamp(1.65rem, 3vw, 2.4rem)/1.1 Georgia,
+      serif;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+  h3 {
+    margin: 0;
+    font:
+      700 1.5rem/1.2 Georgia,
+      serif;
+    letter-spacing: -0.03em;
+  }
+  .sub {
+    margin: -0.55rem 0 1.4rem;
+    color: var(--muted);
+    max-width: 62ch;
+    line-height: 1.45;
+  }
+  .compare {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    gap: clamp(1.2rem, 3vw, 2.8rem);
+    align-items: center;
+  }
+  .plot {
+    color: white;
+    background: radial-gradient(ellipse at 75% 0%, #183854, transparent 65%), #0b1c2d;
+    border-radius: 0.75rem;
+    padding: 1.1rem 1.7rem 1.4rem;
+  }
+  .total {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    line-height: 1.15;
+    color: #d4e4ee;
+  }
+  .total strong {
+    font:
+      700 2.8rem/1.1 Dinish,
+      sans-serif;
+    color: white;
+  }
+  .matrix {
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    gap: clamp(2px, 0.34vw, 5px);
+    margin: 1rem 0 1.25rem;
+  }
+  .matrix :global(i) {
+    aspect-ratio: 1;
+    border-radius: 21%;
+    background: #345068;
+    transition:
+      background-color 0.23s ease var(--delay),
+      transform 0.22s ease;
+    animation: pop 0.4s var(--ease-out) var(--delay) both;
+  }
+  .matrix :global(i:first-child),
+  .matrix :global(i:nth-last-child(22)) {
+    grid-column: 2;
+  }
+  .matrix :global(i.hit),
+  .legend span:first-child::before {
+    background: #99cfed;
+  }
+  .matrix :global(i.extra),
+  .legend span:nth-child(2)::before {
+    background: var(--accent);
+  }
+  @keyframes pop {
+    from {
+      opacity: 0.1;
+      transform: scale(0.3);
+    }
+  }
+  .legend {
+    display: flex;
+    gap: 0.6rem 1.1rem;
+    flex-wrap: wrap;
+    font-size: 0.92rem;
+    line-height: 1.1;
+  }
+  .legend span {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .legend span::before {
+    content: '';
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 2px;
+    background: #345068;
+  }
+  .explanation {
+    display: none;
+  }
+  .methods {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .methods p {
+    margin: 0 0 0.45rem;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .methods button {
+    display: block;
+    text-align: left;
+    padding: 0.8rem 1.05rem;
+    border-radius: 0.65rem;
+  }
+  .methods button span {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 1.16rem;
+  }
+  .methods b {
+    font: 600 1rem var(--font-mono);
+  }
+  .methods small {
+    display: block;
+    margin-top: 0.32rem;
+    color: var(--muted);
+    font-size: 0.97rem;
+    line-height: 1.34;
+  }
+  .methods button[aria-pressed='true'] {
+    background: #fff3cb;
+    border-color: #d6a52b;
+    box-shadow: inset 4px 0 #f1b930;
+  }
+  .methods [aria-pressed='true'] small {
+    color: #364e61;
+  }
+  .finding {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 1rem;
+    margin-top: 1.6rem;
+    width: 100%;
+    padding: 1.2rem 0;
+    font:
+      1.15rem/1.4 Georgia,
+      serif;
+    text-align: left;
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+  .finding:enabled:hover {
+    background: #fff7dc;
+  }
+  mark {
+    color: inherit;
+    background: linear-gradient(transparent 58%, #ffdb6c 58% 97%, transparent 97%);
+    font-weight: bold;
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    text-align: right;
+    font-size: 1rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  .pane :global(td) {
+    padding: 0.65rem 0.6rem;
+    border-bottom: 1px solid var(--line);
+  }
+  th:first-child {
+    text-align: left;
+  }
+  thead th {
+    font-weight: 400;
+    font-size: 0.93rem;
+    color: var(--muted);
+    vertical-align: bottom;
+  }
+  .summary thead th {
+    color: #f2f6fa;
+    background: var(--ink);
+  }
+  .summary td {
+    font-family: var(--font-mono);
+    font-size: 0.93rem;
+  }
+  .summary tbody tr:last-child {
+    background: #ffefb9;
+  }
+  .summary tbody tr,
+  .claim-row,
+  details {
+    animation: rise 0.37s var(--ease-out) both;
+  }
+  .summary tbody tr:nth-child(2),
+  .claim-row:nth-child(2),
+  details:nth-child(2) {
+    animation-delay: 0.06s;
+  }
+  .summary tbody tr:nth-child(3),
+  details:nth-child(n + 3) {
+    animation-delay: 0.13s;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.6rem);
+    }
+  }
+  .trial-bar {
+    margin: 1.6rem 0 0.45rem;
+    justify-content: space-between;
+  }
+  .trials :global(td) {
+    font-size: 0.9rem;
+    font-family: var(--font-mono);
+    padding-block: 0.43rem;
+  }
+  .trials :global(td:first-child) {
+    text-align: left;
+  }
+  .trials :global(tr:hover) {
+    background: #e5edef;
+  }
+  .pager {
+    justify-content: flex-end;
+    margin-top: 0.8rem;
+  }
+  .pager span {
+    margin-right: auto;
+    font-size: 0.92rem;
+    color: var(--muted);
+  }
+  output {
+    font: 0.84rem var(--font-mono);
+    white-space: nowrap;
+  }
+
+  #pane-paper {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .paper-tools {
+    justify-content: center;
+    padding: 0.5rem;
+    gap: 0.6rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .scale {
+    margin: 0 1rem;
+    gap: 0.2rem;
+  }
+  .paper-tools [data-zoom='0'],
+  .paper-tools .read-text {
+    width: 4.2rem;
+  }
+  .paper-tools [data-zoom='0'] {
+    border: 0;
+    font-family: var(--font-mono);
+    font-size: 0.87rem;
+  }
+  .pages {
+    padding: 1.6rem;
+    background: #dce4e7;
+  }
+  .pages img,
+  .pages pre {
+    display: block;
+    margin: auto;
+    box-shadow: 0 5px 15px #06122022;
+    background: white;
+  }
+  .pages pre {
+    max-width: 65ch;
+    padding: 1.8rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font:
+      1rem/1.6 Dinish,
+      sans-serif;
+  }
+  .view-head {
+    justify-content: space-between;
+  }
+  .entries {
+    margin-top: 1.65rem;
+    border-top: 1px solid var(--line-strong);
+  }
+  .claim-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1.7rem;
+    padding: 2rem 0;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .claim-id {
+    background: var(--accent);
+    padding: 0.5rem 0.7rem;
+    align-self: start;
+    font: bold 1.08rem var(--font-mono);
+    transform: rotate(-3deg);
+  }
+  .claim-row p {
+    margin: 0;
+    max-width: 49ch;
+    font:
+      clamp(1.18rem, 2.1vw, 1.56rem)/1.36 Georgia,
+      serif;
+    letter-spacing: -0.015em;
+  }
+  .evidence {
+    margin-top: 1rem;
+  }
+  .evidence button,
+  .source {
+    font-size: 0.92rem;
+  }
+  .raw,
+  details pre {
+    background: var(--night-2);
+    color: #e0eaf0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 1rem 1.25rem;
+    border-radius: 0.45rem;
+    font: 0.85rem/1.65 var(--font-mono);
+    margin: 0;
+  }
+  details {
+    border-bottom: 1px solid var(--line);
+  }
+  details pre {
+    margin-bottom: 1rem;
+  }
+  summary {
+    cursor: pointer;
+    display: grid;
+    grid-template-columns: 4.5rem 1fr auto;
+    gap: 0.8rem;
+    align-items: center;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover,
+  details[open] summary {
+    background: #eef1ed;
+  }
+  summary :global(svg) {
+    margin-right: 0.5rem;
+    transition: transform 0.2s ease;
+  }
+  details[open] summary :global(svg) {
+    transform: rotate(90deg);
+  }
+  time {
+    font: 0.78rem var(--font-mono);
+    color: var(--muted);
+  }
+  .event {
+    position: relative;
+    border-left: 1px solid #c2cfd6;
+    display: grid;
+    gap: 0.35rem;
+    padding: 1rem 0 1rem 1.25rem;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .event::before {
+    content: '';
+    position: absolute;
+    top: 1.12rem;
+    left: -0.33rem;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: #5686ab;
+    box-shadow: 0 0 0 4px var(--sheet);
+  }
+  .event[data-kind='instruction']::before,
+  .event[data-kind='tool_result']::before {
+    background: #eeb925;
+  }
+  .event b {
+    color: #4a6275;
+    font: 400 0.72rem/1.3 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .event[data-kind='file'] span,
+  .event[data-kind^='tool'] span {
+    font: 0.86rem/1.5 var(--font-mono);
+  }
+  @media (min-width: 741px) {
+    #pane-figure,
+    #pane-table {
+      padding-block: 1.5rem;
+    }
+    .finding {
+      margin-top: 1.1rem;
+      padding-block: 1rem;
+    }
+    .trial-bar {
+      margin-top: 1.05rem;
+    }
+    th,
+    .pane :global(td) {
+      padding-block: 0.55rem;
+    }
+  }
+  @media (max-width: 740px) {
+    dialog {
+      width: 100%;
+      height: 100dvh;
+      border-radius: 0;
+      --gutter: 1.1rem;
+    }
+    .top {
+      padding: 0.7rem 0.9rem;
+      gap: 0.55rem;
+    }
+    .top img {
+      width: 4.35rem;
+    }
+    .top .kicker {
+      font-size: 0.59rem;
+      max-width: 6.5rem;
+      padding-left: 0.6rem;
+    }
+    .save {
+      padding: 0.55rem;
+      gap: 0.4rem;
+    }
+    .save span {
+      display: none;
+    }
+    .tabs {
+      padding: 0;
+    }
+    .tabs button {
+      flex-direction: column;
+      padding: 0.68rem 0.1rem;
+      gap: 0.32rem;
+      font-size: 0.87rem;
+    }
+    .compare {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+    .plot {
+      padding: 1rem 1.2rem 1.15rem;
+    }
+    .matrix {
+      gap: 4px;
+      max-width: 23rem;
+      margin: 0.75rem auto 1rem;
+    }
+    .total strong {
+      font-size: 2rem;
+    }
+    .legend,
+    .methods small {
+      font-size: 0.88rem;
+    }
+    .methods {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.4rem;
+    }
+    .methods p {
+      grid-column: 1/-1;
+      font-size: 0.96rem;
+    }
+    .methods small {
+      display: none;
+    }
+    .explanation {
+      display: block;
+      grid-column: 1/-1;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.35;
+      padding-top: 0.28rem;
+    }
+    .methods button {
+      padding: 0.64rem 0.4rem;
+    }
+    .methods button span {
+      display: grid;
+      justify-content: center;
+      text-align: center;
+      gap: 0.22rem;
+      font-size: 1rem;
+    }
+    .finding {
+      margin-top: 1rem;
+      grid-template-columns: 1fr auto;
+      gap: 0.4rem;
+    }
+    .finding .kicker {
+      grid-column: 1/-1;
+    }
+    .pane {
+      padding-block: 1.4rem;
+    }
+    .kicker {
+      font-size: 0.7rem;
+    }
+    h2 {
+      margin-bottom: 1.1rem;
+    }
+    h3 {
+      font-size: 1.2rem;
+    }
+    .sub {
+      font-size: 0.98rem;
+    }
+    select {
+      font-size: 0.88rem;
+      padding: 0.5rem 0.25rem;
+    }
+    table {
+      table-layout: fixed;
+      font-size: 0.87rem;
+    }
+    .summary td,
+    .trials :global(td),
+    thead th {
+      font-size: 0.78rem;
+    }
+    th,
+    .pane :global(td) {
+      padding: 0.55rem 0.14rem;
+    }
+    .trials th {
+      font-size: 0.73rem;
+    }
+    .claim-row {
+      gap: 0.7rem;
+      padding: 1.3rem 0;
+    }
+    .claim-id {
+      padding: 0.36rem;
+      font-size: 0.94rem;
+    }
+    .evidence {
+      gap: 0.4rem;
+    }
+    .evidence button {
+      padding: 0.45rem 0.6rem;
+    }
+    summary {
+      grid-template-columns: 3rem 1fr auto;
+      gap: 0.5rem;
+    }
+    .event {
+      padding-left: 0.8rem;
+      font-size: 0.95rem;
+    }
+    .event b {
+      font-size: 0.65rem;
+    }
+    .pages {
+      padding: 0.45rem;
+    }
+    .pages pre {
+      padding: 1rem;
+    }
+    .scale {
+      margin: 0;
+      gap: 0;
+    }
+    .paper-tools {
+      justify-content: space-between;
+      gap: 0.18rem;
+      padding: 0.42rem;
+    }
+    .paper-tools button {
+      width: 2rem;
+      height: 2.35rem;
+    }
+    .paper-tools .read-text,
+    .paper-tools [data-zoom='0'] {
+      width: 3.2rem;
+    }
+    output,
+    .paper-tools [data-zoom='0'] {
+      font-size: 0.77rem;
+    }
+  }
+  @media (max-width: 365px) {
+    dialog {
+      --gutter: 0.75rem;
+    }
+    .top .kicker {
+      font-size: 0.53rem;
+      padding-left: 0.4rem;
+    }
+    .matrix {
+      gap: 3px;
+    }
+    .legend,
+    .summary td,
+    thead th,
+    .trials th,
+    .trials :global(td) {
+      font-size: 0.7rem;
+    }
+    .pager {
+      gap: 0.3rem;
+    }
+    .paper-tools button {
+      width: 1.85rem;
+    }
+    .paper-tools .read-text,
+    .paper-tools [data-zoom='0'] {
+      width: 2.8rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    dialog::backdrop,
+    .matrix :global(i),
+    .summary tbody tr,
+    .claim-row,
+    details {
+      animation: none;
+      transition: none;
+    }
+  }
+</style>

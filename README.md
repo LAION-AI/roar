@@ -104,10 +104,18 @@ bun newsletter/build-preview.ts  # preview image of the ROAR news email template
 | 3D poster hall (three.js)                   | `src/scripts/poster-hall/` |
 
 Change a date in `src/data/conference.ts` and the website, `llms.txt`, `roar.json` and the print
-kit all follow; run `bun run readme` for the README badges. Like laion.ai, the site ships a
-strict Content Security Policy and no JavaScript, with one exception: `/poster-hall/` opts in
-(`<BaseLayout scripts>`) to its own bundled three.js code, and still allows no inline or
-third-party scripts.
+kit all follow. Run `bun run readme` for the README badges. Only the homepage and poster
+hall opt in to bundled, same-origin scripts. The Content Security Policy blocks inline
+and third-party scripts across the site.
+
+## Example reader
+
+The homepage card and the featured stand share `ExampleViewer.astro` and
+`src/scripts/example-viewer.ts`. The chart and trial explorer use the experiment CSVs.
+Run `bun run kit:examples` to populate the local paper, claims and log previews. The kit job
+renders each PDF page at reading size and extracts a plain-text alternative. Opening the
+reader fetches only the selected resource. Without JavaScript the homepage keeps the
+figure and table switch and direct links to the original files.
 
 ## Poster hall
 
@@ -116,7 +124,11 @@ generated in code: the hall, the poster stands, the spotlight podium, the poster
 reviewer scores, drawn on canvases from a seed) and the crowd of author agents, visiting agents and
 humans. There are no image or model files, so nothing heavy lives in the repository.
 
-Posters are grouped into five topic areas, one per column of stands, with the topic painted faintly
+The gold example at the front uses the author kit's actual results. It has no review
+scores. The other stands illustrate fictional submissions. Use the Posters menu to jump
+to either face of a stand or one of the spotlight posters.
+
+Posters are grouped into five topic areas, one per column of stands, with the topic painted
 on the floor. Visitors can orbit the hall or **walk around** themselves: WASD or arrow keys (a touch
 stick on phones), drag to look, Shift to run, V to switch between third and first person, and E to
 read the poster in front of them.

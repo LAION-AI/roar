@@ -1,13 +1,15 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ExampleClaim from '../components/ExampleClaim.astro';
+import ExampleViewer from '../components/ExampleViewer.astro';
 import LiveReview from '../components/LiveReview.astro';
 import PipelineConsole from '../components/PipelineConsole.astro';
 import { cap, conference, principles, timeline } from '../data/conference';
 import { href } from '../lib/url';
 ---
 
-<BaseLayout>
+<BaseLayout scripts>
+  <ExampleViewer />
   <section class="hero surface-dark">
     <div class="shell hero-grid">
       <div class="hero-copy">

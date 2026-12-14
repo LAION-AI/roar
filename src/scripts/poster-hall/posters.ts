@@ -446,6 +446,17 @@ export function drawBackdrop(width = 2048, height = 640): HTMLCanvasElement {
   for (let x = 0; x < width; x += 64) ctx.fillRect(x, 0, 2, height);
   for (let y = 0; y < height; y += 64) ctx.fillRect(0, y, width, 2);
 
+  // Three pools of warm light behind the showcase boards and a fine brass trim.
+  for (const x of [width * 0.3375, width / 2, width * 0.6625]) {
+    const glow = ctx.createRadialGradient(x, 480, 0, x, 480, 260);
+    glow.addColorStop(0, 'rgba(250,193,78,.52)');
+    glow.addColorStop(1, 'rgba(250,193,78,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 260, 220, 520, height - 220);
+  }
+  ctx.fillStyle = C.accent;
+  ctx.fillRect(0, 0, width, 5);
+
   // Seal on the left and right
   for (const cx of [190, width - 190]) {
     const cy = 200;
@@ -479,7 +490,7 @@ export function drawBackdrop(width = 2048, height = 640): HTMLCanvasElement {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = C.accent;
   ctx.font = '400 30px ui-monospace, Menlo, monospace';
-  ctx.fillText('SPOTLIGHT', width / 2, 150);
+  ctx.fillText('ROAR 2027   /   SPOTLIGHT', width / 2, 135);
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 96px Dinish, sans-serif';
   ctx.fillText('Outstanding papers', width / 2, 250);

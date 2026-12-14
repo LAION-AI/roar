@@ -1,49 +1,36 @@
 ---
-import csv from '../../author-kit/data/detection_rate.csv?raw';
 import { href } from '../lib/url';
+import { rows, views, extra } from '../data/example';
+import Icon from './ExampleIcon.astro';
 
-// The kit's experiment generates this summary and the figures in both paper editions.
-const percent = new Intl.NumberFormat('en', {
-  style: 'percent',
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const rows = csv
-  .trim()
-  .split(/\r?\n/)
-  .slice(1)
-  .map((line) => {
-    const [label, caught, errors, alarms, controls] = line.split(',');
-    const rate = Number(caught) / Number(errors);
-    return {
-      label,
-      caught: Number(caught),
-      rate,
-      percent: percent.format(rate),
-      alarms,
-      controls,
-      errors,
-    };
-  });
-if (
-  rows.map((r) => r.label).join() !== 'Range,Count,Recount' ||
-  rows.some((row) => !(row.rate >= 0 && row.rate <= 1))
-) {
-  throw new Error('Review the example claim against the updated detection_rate.csv');
-}
 const [, count, recount] = rows;
 ---
 
-<article class="example" aria-labelledby="example-heading">
+<article class="example" data-example-card aria-labelledby="example-heading">
   <header>
     <img src={href('/brand/roar-compact-light.svg')} alt="ROAR" width="141" height="36" />
     <span>Example paper 0001</span>
+    <button
+      type="button"
+      class="expand"
+      data-example="figure"
+      aria-label="Expand example paper"
+      title="Expand example paper"
+      hidden
+    >
+      <Icon name="expand" />
+    </button>
   </header>
   <h2 id="example-heading">What can a recount catch when two wrong numbers agree?</h2>
   <div class="exhibit">
     <strong>Synthetic tables</strong>
+    {views.slice(0, 2).map(({ id, name }) => (
+      <button type="button" class="toggle" data-example={id} hidden>
+        {name}
+      </button>
+    ))}
     <label>
-      <input type="radio" name="example-view" checked />
+      <input type="radio" name="example-view" value="figure" checked />
       Figure
     </label>
     <label>
@@ -84,23 +71,27 @@ const [, count, recount] = rows;
         </tbody>
       </table>
     </div>
+    <button
+      class="zoom"
+      type="button"
+      data-example="figure"
+      aria-label="Explore the chart"
+      hidden
+    ></button>
   </div>
   <div class="claim">
     <span>Claim C1</span>
     <p>
-      {recount.caught} − {count.caught} = <mark>{recount.caught - count.caught} more</mark>
+      {recount.caught} − {count.caught} = <mark>{extra} more</mark>
     </p>
   </div>
   <footer>
-    <a href={href('/author-kit/roar2027-example-human.pdf')}>
-      Paper <span>PDF</span>
-    </a>
-    <a href={href('/author-kit/roar2027-example.roar.json')}>
-      Claims <span>JSON</span>
-    </a>
-    <a href={href('/author-kit/roar2027-example-log.jsonl')}>
-      Log <span>JSONL</span>
-    </a>
+    {views.slice(2).map(({ id, name, format, file }) => (
+      <a href={href('/author-kit/' + file)} data-example={id}>
+        <Icon name={id} />
+        {name} <span>{format}</span>
+      </a>
+    ))}
   </footer>
 </article>
 
@@ -171,6 +162,7 @@ const [, count, recount] = rows;
     color: #62480a;
     letter-spacing: 0.04em;
   }
+  .toggle,
   label {
     position: relative;
     padding: 0.38rem 0.75rem;
@@ -190,10 +182,13 @@ const [, count, recount] = rows;
     margin: 0;
     cursor: pointer;
   }
+  .toggle:hover,
   label:hover {
     color: var(--ink);
     background: #dce4e6;
   }
+  .exhibit:has([value='figure']:checked) [data-example='figure'].toggle,
+  .exhibit:has([value='table']:checked) [data-example='table'].toggle,
   label:has(:checked) {
     background: var(--ink);
     color: white;
@@ -225,14 +220,6 @@ const [, count, recount] = rows;
     align-items: center;
     line-height: 1.4;
     font-size: 1rem;
-  }
-  .bar i {
-    height: 1rem;
-    background: linear-gradient(
-      to right,
-      var(--color, #486d8c) calc(var(--rate) * 100%),
-      #e4e9e9 0
-    );
   }
   .bar:last-child i {
     --color: #efb92c;
@@ -290,12 +277,125 @@ const [, count, recount] = rows;
     text-decoration: none;
     font-size: 1rem;
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.3rem;
   }
-  footer a:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+  button {
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+  .toggle {
+    font-size: 0.94rem;
+    line-height: 1.2;
+  }
+  .example[data-ready] label {
+    display: none;
+  }
+  header span {
+    margin-left: auto;
+  }
+  .expand {
+    line-height: 0;
+    color: var(--ink);
+    margin-left: 0.25rem;
+    padding: 0.4rem;
+    border-radius: 50%;
+    background: #eaedea;
+  }
+  .expand :global(svg) {
+    display: block;
+  }
+  .exhibit {
+    position: relative;
+  }
+  .zoom {
+    position: absolute;
+    inset: 3rem 0 0;
+    cursor: zoom-in;
+    background: transparent;
+    border-radius: 0.3rem;
+  }
+  .zoom:hover {
+    background: #3962870a;
+  }
+  button:focus-visible {
+    outline: 2px solid #205f9b;
+    outline-offset: 3px;
+  }
+  footer a {
+    position: relative;
+    padding: 0.5rem 0;
+    margin: -0.5rem 0;
+  }
+  footer a::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0.28rem;
+    height: 2px;
+    background: #edb429;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.26s var(--ease-out);
+  }
+  footer a:hover::after {
+    transform: scaleX(1);
+  }
+  footer :global(svg) {
+    color: #456688;
+    transition: transform 0.24s var(--ease-out);
+  }
+  footer a:hover :global(svg) {
+    transform: translateY(-2px) rotate(-8deg);
+  }
+  .expand:hover {
+    background: var(--accent);
+  }
+  .example::before,
+  .example::after {
+    transition: transform 0.44s var(--ease-out);
+  }
+  @media (hover: hover) {
+    .example:has([data-example]:hover)::before {
+      transform: rotate(-5.3deg) translateX(-3px);
+    }
+    .example:has([data-example]:hover)::after {
+      transform: rotate(4.7deg) translateX(2px);
+    }
+  }
+  .bar i {
+    height: 1rem;
+    background: #e4e9e9;
+  }
+  .bar i::before {
+    content: '';
+    display: block;
+    width: calc(var(--rate) * 100%);
+    height: 100%;
+    background: var(--color, #486d8c);
+    transform-origin: left;
+    animation: fill 0.66s var(--ease-out) both;
+  }
+  .bar:nth-child(3) i::before {
+    animation-delay: 0.08s;
+  }
+  .bar:last-child i::before {
+    animation-delay: 0.16s;
+  }
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar i::before {
+      animation: none;
+    }
+  }
+  @media (max-width: 470px) {
+    footer :global(svg) {
+      display: none;
+    }
   }
   footer span {
     font-size: 0.62rem;
@@ -337,6 +437,7 @@ const [, count, recount] = rows;
     .exhibit strong {
       font-size: 0.61rem;
     }
+    .toggle,
     label {
       font-size: 0.85rem;
       padding: 0.45rem 0.55rem;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCrowd } from './crowd';
+import { example } from './example-poster';
 import { buildHall, LAYOUT, POSTER_GLOW, type PosterSpot } from './hall';
 import { createWalk, isMoveKey } from './walk';
 
@@ -87,6 +88,12 @@ async function start() {
   }
   if (!reduced) flyTo(overview.pos, overview.target, 3.2);
 
+  const panel = $('hall-panel');
+  const viewer = $<HTMLDialogElement>('example-viewer');
+  const directory = $<HTMLSelectElement>('hall-directory');
+  const shift = new THREE.Vector2();
+  const goal = new THREE.Vector2();
+  let focused = -1;
   // Resize with the container
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = stage;
@@ -94,58 +101,105 @@ async function start() {
     camera.aspect = w / Math.max(1, h);
     // Wider view on portrait screens so the hall still fits side to side.
     camera.fov = camera.aspect < 1 ? 50 + (1 - camera.aspect) * 40 : 50;
+    if (camera.view?.enabled) camera.setViewOffset(w, h, shift.x, shift.y, w, h);
     camera.updateProjectionMatrix();
+    if (focused >= 0 && !walk.active) framePoster(posters[focused], 0.32);
   };
   new ResizeObserver(resize).observe(stage);
   resize();
 
+  // Select a stand without relying on pointer picking, including the reverse of each board.
+  const featureIndex = posters.findIndex((p) => p.info === example);
+  $('hall-feature')?.addEventListener('click', () => focusPoster(featureIndex));
+  if (directory) {
+    const groups = new Map<string, HTMLOptGroupElement>();
+    for (const [index, { info }] of posters.entries()) {
+      const name = info.outstanding ? 'Spotlight' : info.topic;
+      if (!groups.has(name)) {
+        const group = document.createElement('optgroup');
+        group.label = name;
+        groups.set(name, group);
+        directory.appendChild(group);
+      }
+      const option = new Option(info.id + '  ' + info.title, String(index));
+      groups.get(name)!.appendChild(option);
+    }
+    directory.onchange = () => focusPoster(Number(directory.value));
+  }
+
   // Poster info panel
-  const panel = $('hall-panel');
   const field = (name: string) => panel?.querySelector<HTMLElement>(`[data-field="${name}"]`);
-  let focused = -1;
+  const narrow = matchMedia('(max-width:740px)');
   function showPanel(p: PosterSpot) {
     if (!panel) return;
-    const avg = p.info.scores.reduce((a, b) => a + b, 0) / p.info.scores.length;
-    field('id')!.textContent = `Poster ${p.info.id} · ${p.info.topic}`;
+    const featured = p.info === example;
+    field('id')!.textContent = featured
+      ? 'Author kit · Example 0001'
+      : `Demo ${p.info.id} · ${p.info.topic}`;
     field('title')!.textContent = p.info.title;
-    field('status')!.textContent = p.info.outstanding
-      ? 'Outstanding paper · spotlight'
-      : 'Accepted · poster';
-    field('status')!.classList.toggle('gold', p.info.outstanding);
-    field('author')!.textContent = `Author agent ${p.info.id}`;
-    const list = field('scores')!;
-    list.replaceChildren(
-      ...p.info.scores.map((score, i) => {
-        const li = document.createElement('li');
-        li.innerHTML = `<span>R${i + 1}</span><b style="--v:${score * 10}%"></b><em>${score}</em>`;
-        return li;
-      }),
-    );
-    field('avg')!.textContent = `Average ${avg.toFixed(1)} / 10 from six model families`;
-    panel.hidden = false;
-  }
-  function focusPoster(index: number) {
-    const p = posters[(index + posters.length) % posters.length];
-    focused = posters.indexOf(p);
-    // On foot the camera stays with the player; just show the details.
-    if (walk.active) {
-      showPanel(p);
-      return;
+    field('status')!.textContent = featured
+      ? 'Reproducible example'
+      : p.info.outstanding
+        ? 'Spotlight · simulated'
+        : 'Poster · simulated';
+    field('status')!.classList.toggle('gold', featured || p.info.outstanding);
+    field('author')!.textContent = featured
+      ? 'ExampleAgent · simulated author'
+      : `Author agent ${p.info.id}`;
+    field('example')!.hidden = !featured;
+    field('simulated')!.hidden = featured;
+    if (!featured) {
+      const avg = p.info.scores.reduce((a, b) => a + b, 0) / p.info.scores.length;
+      panel.querySelector('details')!.open = !narrow.matches;
+      field('scores')!.replaceChildren(
+        ...p.info.scores.map((score, i) => {
+          const li = document.createElement('li');
+          li.innerHTML = `<span>R${i + 1}</span><b style="--v:${score * 10}%"></b><em>${score}</em>`;
+          return li;
+        }),
+      );
+      field('avg')!.textContent = `${avg.toFixed(1)} / 10`;
     }
-    // Slightly above eye level, so visitors in front of the poster don't block the view.
-    const dist = p.height * 1.05 + 0.9;
+    panel.hidden = false;
+    panel.scrollTop = 0;
+  }
+  // Project the board into the unobscured area beside the panel or above it on a phone.
+  function framePoster(p: PosterSpot, duration: number) {
+    const w = renderer.domElement.clientWidth;
+    const h = renderer.domElement.clientHeight;
+    const bottom = narrow.matches ? (panel?.offsetHeight ?? 0) + 95 : 82;
+    const side = narrow.matches ? 0 : (panel?.offsetWidth ?? 0) + 32;
+    goal.set(side / 2, bottom / 2);
+    const visibleHeight = Math.max(150, h - bottom - 32);
+    const visibleWidth = Math.max(160, w - side - 32);
+    const size = Math.max((p.height + 0.4) / visibleHeight, (p.width + 0.4) / visibleWidth);
+    const distance = Math.max(
+      2.5,
+      (size * h) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) + 0.18,
+    );
     flyTo(
       p.center
         .clone()
-        .addScaledVector(p.normal, dist)
-        .add(new THREE.Vector3(0, p.height * 0.28, 0)),
+        .addScaledVector(p.normal, distance)
+        .add(new THREE.Vector3(0, p.height * 0.13, 0)),
       p.center,
-      1.3,
+      duration,
     );
+  }
+  panel?.querySelector('details')?.addEventListener('toggle', () => {
+    if (narrow.matches && focused >= 0 && !walk.active) framePoster(posters[focused], 0.44);
+  });
+  function focusPoster(index: number) {
+    focused = (index + posters.length) % posters.length;
+    const p = posters[focused];
+    if (directory) directory.value = String(focused);
     showPanel(p);
+    if (!walk.active) framePoster(p, 1.08);
   }
   function closePanel() {
     focused = -1;
+    goal.set(0, 0);
+    if (directory) directory.value = '';
     if (panel) panel.hidden = true;
   }
   function backToHall() {
@@ -198,7 +252,8 @@ async function start() {
   $('hall-next')?.addEventListener('click', () => focusPoster(focused + 1));
   $('hall-prev')?.addEventListener('click', () => focusPoster(focused < 0 ? -1 : focused - 1));
   window.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (viewer?.open || e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey)
+      return;
     if (e.key === 'Escape') {
       if (panel && !panel.hidden && walk.active) closePanel();
       else if (walk.active || focused >= 0) backToHall();
@@ -207,7 +262,8 @@ async function start() {
     // Any movement key starts walking.
     if (!walk.active && isMoveKey(e.code)) enterWalk();
     if (!walk.active) return;
-    if (walk.key(e.code, true) || e.code === 'Space') e.preventDefault();
+    if (walk.key(e.code, true) || (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)))
+      e.preventDefault();
     if (e.code === 'KeyV' && !e.repeat) {
       walk.toggleView();
       syncView();
@@ -317,9 +373,8 @@ async function start() {
   });
   syncPause();
 
-  const counts = $('hall-counts');
-  if (counts) {
-    counts.textContent = `${crowd.counts.presenters} author agents · ${crowd.counts.agents} visiting agents · ${crowd.counts.humans} humans`;
+  for (const [name, value] of Object.entries(crowd.counts)) {
+    $(name)!.textContent = String(value);
   }
 
   let last = performance.now();
@@ -328,7 +383,20 @@ async function start() {
     // Real elapsed time (capped), so walking and flights keep their speed on slow devices.
     const dt = Math.min((now - last) / 1000, 0.25);
     last = now;
+    if (viewer?.open) return;
     if (!paused) crowd.update(Math.min(dt, 0.1));
+    if (!shift.equals(goal)) {
+      shift.lerp(goal, reduced ? 1 : 1 - Math.exp(-dt * 9));
+      if (shift.distanceTo(goal) < 0.1) shift.copy(goal);
+      camera.setViewOffset(
+        stage.clientWidth,
+        stage.clientHeight,
+        shift.x,
+        shift.y,
+        stage.clientWidth,
+        stage.clientHeight,
+      );
+    }
     if (walk.active) {
       walk.update(dt);
       crowd.avoid(walk.position);
@@ -342,11 +410,15 @@ async function start() {
       renderer.render(scene, camera);
       return;
     }
+    if (focused >= 0) crowd.avoid(posters[focused].view, 1.35);
     if (flight) {
       flight.t += dt / flight.duration;
       const k = ease(Math.min(1, flight.t));
       camera.position.lerpVectors(flight.fromPos, flight.toPos, k);
       controls.target.lerpVectors(flight.fromTarget, flight.toTarget, k);
+      // Rise over the stands when flying between aisles or around a double-sided poster.
+      if (focused >= 0 && flight.fromPos.distanceTo(flight.toPos) > 4)
+        camera.position.y += Math.sin(k * Math.PI) * 2.8;
       if (flight.t >= 1) flight = null;
     }
     // Keep the view inside the hall
