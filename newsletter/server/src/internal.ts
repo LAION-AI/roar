@@ -15,6 +15,7 @@ import { conference, timeline } from '../../../src/data/conference';
 import { counts, getSettings } from './db';
 import { escapeHtml } from './mail';
 import { configured as mailConnected, unreadMails } from './mailbox';
+import { bulkCss, bulkScript } from './bulkpages';
 import { mailApi, mailApiToken, mailCss, mailFetch, MAX_MAIL_REQUEST } from './mailpages';
 import { inline, render as markdown } from './markdown';
 import { document, html } from './pages';
@@ -369,7 +370,7 @@ dialog.pick .actions button { padding: .5rem 1.1rem; }
   .timeline li { grid-template-columns: 1fr; }
   .tabs { flex-basis: 100%; }
 }
-${mailCss}`;
+${mailCss}${bulkCss}`;
 
 // ---- Signed out, and waiting for approval ----
 
@@ -1579,6 +1580,10 @@ const manifest = JSON.stringify({
 const publicFiles: Record<string, () => Response> = {
   '/internal/client.js': () =>
     new Response(client, {
+      headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' },
+    }),
+  '/internal/bulk.js': () =>
+    new Response(bulkScript, {
       headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' },
     }),
   '/internal/sw.js': () =>

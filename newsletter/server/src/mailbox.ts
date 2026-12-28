@@ -71,6 +71,19 @@ db.exec(`
     files TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS mail_bulk (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    by TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('draft', 'sending', 'stopped', 'done')),
+    subject TEXT NOT NULL,
+    text TEXT NOT NULL,
+    rows TEXT NOT NULL,
+    files TEXT NOT NULL,
+    note TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    started_at TEXT
+  );
   CREATE TABLE IF NOT EXISTS mail_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -103,6 +116,7 @@ export type Mail = {
 export type Sender = { name: string; agent: boolean };
 export type SendRecord = {
   id: number;
+  message_id: string;
   by: string;
   agent: number;
   recipients: string;
@@ -811,7 +825,7 @@ export function disconnectMailbox() {
 }
 function forgetMailbox() {
   db.transaction(() => {
-    for (const table of ['mail_messages', 'mail_sends', 'mail_drafts', 'mail_state'])
+    for (const table of ['mail_messages', 'mail_sends', 'mail_drafts', 'mail_bulk', 'mail_state'])
       db.query(`DELETE FROM ${table}`).run();
     db.query("DELETE FROM notices WHERE kind = 'mail'").run();
   })();

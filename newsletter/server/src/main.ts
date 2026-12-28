@@ -42,6 +42,7 @@ import {
   smtpError,
   testEmail,
 } from './mail';
+import { resumeBulk } from './bulk';
 import { adminPage, field, html, loginPage, publicPage } from './pages';
 import {
   configured as mailConnected,
@@ -1077,6 +1078,7 @@ Bun.serve({
 setTimeout(tick, 2000);
 startNotifier();
 startMailbox();
+resumeBulk();
 
 log(`ROAR news: public on http://${HOST}:${PUBLIC_PORT}, admin on http://${HOST}:${ADMIN_PORT}`);
 log(`data in ${dataDir}; admin token in ${adminTokenFile}; stats link token in ${statsTokenFile}`);

@@ -8,6 +8,8 @@
 // POST, so link previews and repeated requests cannot send anything.
 import { randomBytes } from 'node:crypto';
 import { conference } from '../../../src/data/conference';
+import { listBulk, openBulkCount } from './bulk';
+import { bulkFetch, bulkFrom, bulkItem } from './bulkpages';
 import { getSettings } from './db';
 import { escapeHtml } from './mail';
 import {
@@ -60,7 +62,7 @@ import {
   type Person,
 } from './people';
 
-const log = (...args: unknown[]) => console.log(new Date().toISOString(), 'mail:', ...args);
+export const log = (...args: unknown[]) => console.log(new Date().toISOString(), 'mail:', ...args);
 
 export type View = {
   title: string;
@@ -73,7 +75,7 @@ const PAGE = 50;
 /** The largest request the mail pages take: attachments, a third larger in an agent's JSON. */
 export const MAX_MAIL_REQUEST = 18 * 1024 * 1024;
 
-const redirect = (location: string) =>
+export const redirect = (location: string) =>
   new Response(null, { status: 303, headers: { Location: location } });
 
 const berlin = (options: Intl.DateTimeFormatOptions) =>
@@ -81,18 +83,18 @@ const berlin = (options: Intl.DateTimeFormatOptions) =>
 const fullTime = berlin({ dateStyle: 'medium', timeStyle: 'short' });
 const dayOnly = berlin({ day: 'numeric', month: 'short', year: 'numeric' });
 const timeOnly = berlin({ hour: '2-digit', minute: '2-digit' });
-const when = (iso: string) => fullTime.format(new Date(iso));
-const shortWhen = (iso: string) =>
+export const when = (iso: string) => fullTime.format(new Date(iso));
+export const shortWhen = (iso: string) =>
   dayOnly.format(new Date(iso)) === dayOnly.format(new Date())
     ? timeOnly.format(new Date(iso))
     : dayOnly.format(new Date(iso));
-const size = (bytes: number) =>
+export const size = (bytes: number) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const byName = (r: { by: string; agent: number | boolean }) =>
   `${r.by}${r.agent ? ' (agent)' : ''}`;
-const nameOf = (a: Addr) => a.name || a.address || '(no sender)';
+export const nameOf = (a: Addr) => a.name || a.address || '(no sender)';
 
 export const mailCss = `
 .mails { list-style: none; margin: 0; padding: 0; }
@@ -117,6 +119,7 @@ export const mailCss = `
 .mailhead h1 { margin: 0 0 .4rem; }
 .mailhead p { margin: 0; }
 .mailhead .button { padding: .6rem 1.2rem; }
+a.button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 600; }
 .mail { border-top: 1px solid var(--line); padding: 1rem 0; }
 .mail:first-of-type { border-top: 0; }
 .mail > header { display: flex; flex-wrap: wrap; gap: .1rem 1rem; justify-content: space-between; margin-bottom: .6rem; overflow-wrap: anywhere; }
@@ -216,7 +219,7 @@ function listPage(me: Person, url: URL): View {
   const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
   const pageNumber = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
   const unread = unreadMails();
-  const drafts = draftCount();
+  const drafts = draftCount() + openBulkCount();
   const spam = boxCount('spam');
   const counts: Record<string, string> = {
     inbox: unread ? ` ${unread} new` : '',
@@ -240,7 +243,9 @@ function listPage(me: Person, url: URL): View {
           offset: (pageNumber - 1) * PAGE,
         });
   const rows =
-    box === 'drafts' && !q ? allDrafts().map(draftItem).join('') : mails.map(mailRow).join('');
+    box === 'drafts' && !q
+      ? [...listBulk('open').map(bulkItem), ...allDrafts().map(draftItem)].join('')
+      : mails.map(mailRow).join('');
   const link = (n: number, label: string) =>
     `<a href="/internal/mail?${new URLSearchParams({ ...(q ? { q } : { box }), page: String(n) }).toString().replace(/&/g, '&amp;')}">${label}</a>`;
   const pages =
@@ -256,7 +261,7 @@ function listPage(me: Person, url: URL): View {
     flash: sentFlash(url.searchParams.get('sent')),
     body: `${checked}<div class="card">
       <div class="mailhead"><div><h1>Mail</h1><p class="muted">${escapeHtml(address)}, for admins only. Everyone here shares one mailbox: what one person reads or answers is read or answered for all.</p></div>
-        <a class="button" href="/internal/mail/new">Write an email</a></div>
+        <a class="button" href="/internal/mail/new">Write an email</a><a class="button secondary" href="/internal/mail/bulk">Bulk email</a></div>
       <div class="mailbar"><div class="filters">${tabs}</div>
         <form method="get" action="/internal/mail" role="search"><input type="search" name="q" value="${escapeHtml(q)}" placeholder="Search mail" aria-label="Search mail"><button class="secondary" type="submit">Search</button></form></div>
       ${q ? `<p class="muted">${total} ${total === 1 ? 'email' : 'emails'} with "${escapeHtml(q)}", received and sent. <a href="/internal/mail">Back to the inbox</a></p>` : ''}
@@ -361,9 +366,10 @@ function writeForm(v: FormValues) {
         )
         .join('')}
       <label>${files.length ? 'More attachments' : 'Attachments'}<span>optional, ${MAX_FILES_SIZE / 1024 / 1024} MB in total</span><input type="file" name="files" multiple></label>
-      <div class="actions"><button type="submit" name="do" value="send">Send</button><button class="secondary" type="submit" name="do" value="draft" formnovalidate>Save as draft</button>${v.draft ? '<button class="danger" type="submit" name="do" value="delete" formnovalidate>Delete draft</button>' : ''}</div>
+      <div class="actions"><button type="submit" name="do" value="send">Send</button><button class="secondary" type="submit" name="do" value="draft" formnovalidate>Save as draft</button>${v.answers ? '' : '<button class="secondary" type="submit" name="do" value="bulk" formnovalidate>Make it a bulk email</button>'}${v.draft ? '<button class="danger" type="submit" name="do" value="delete" formnovalidate>Delete draft</button>' : ''}</div>
     </form>
-    <p class="muted" style="margin:.8rem 0 0">Goes out from ${escapeHtml(boxAddress())} as "${escapeHtml(getSettings().box_name)}". Only we see who of us sent it, so sign with your name.</p>`;
+    <p class="muted" style="margin:.8rem 0 0">Goes out from ${escapeHtml(boxAddress())} as "${escapeHtml(getSettings().box_name)}". Only we see who of us sent it, so sign with your name.</p>
+    <script src="/internal/bulk.js" defer></script>`;
 }
 const joined = (list: Addr[]) => list.map(showAddr).join(', ');
 
@@ -430,7 +436,7 @@ function draftPage(d: Draft, flash?: View['flash'], status?: number): View {
   };
 }
 
-const notFound = (
+export const notFound = (
   text = 'This email is not here (any more). It may have been moved or deleted in another mail app.',
 ): View => ({
   title: 'Not found',
@@ -481,6 +487,25 @@ const cleanName = (name: string) =>
 const cleanType = (type: string) =>
   /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(type) ? type : 'application/octet-stream';
 
+/** The attachments of a form: those of the draft that are still ticked, and new ones. */
+export async function keptFiles(
+  form: { getAll(name: string): unknown[] },
+  before: DraftFile[],
+): Promise<DraftFile[]> {
+  const keep = form.getAll('keep').map(Number);
+  const files = before.filter((_, i) => keep.includes(i));
+  for (const f of form.getAll('files') as (string | File)[]) {
+    if (typeof f === 'string' || !f.size) continue;
+    files.push({
+      name: cleanName(f.name),
+      type: cleanType(f.type),
+      size: f.size,
+      base64: Buffer.from(await f.arrayBuffer()).toString('base64'),
+    });
+  }
+  return files;
+}
+
 async function handleWrite(req: Request, me: Person): Promise<View | Response> {
   const form = await req.formData().catch(() => null);
   if (!form)
@@ -499,17 +524,7 @@ async function handleWrite(req: Request, me: Person): Promise<View | Response> {
     }
     return redirect('/internal/mail?box=drafts');
   }
-  const keep = form.getAll('keep').map(Number);
-  const files: DraftFile[] = (draft?.files ?? []).filter((_, i) => keep.includes(i));
-  for (const f of form.getAll('files') as (string | File)[]) {
-    if (typeof f === 'string' || !f.size) continue;
-    files.push({
-      name: cleanName(f.name),
-      type: cleanType(f.type),
-      size: f.size,
-      base64: Buffer.from(await f.arrayBuffer()).toString('base64'),
-    });
-  }
+  const files = await keptFiles(form, draft?.files ?? []);
   const answers = value('answers') ? mailByMessageId(value('answers')) : null;
   const o: Outgoing = {
     to: value('to'),
@@ -535,6 +550,11 @@ async function handleWrite(req: Request, me: Person): Promise<View | Response> {
     const id = saveDraft(o, by, draft?.id);
     log(me.username, 'saves draft', id);
     return redirect(`/internal/mail/draft/${id}?saved=1`);
+  }
+  if (what === 'bulk') {
+    const bulk = bulkFrom(o, by.name);
+    if (draft) deleteDraft(draft.id);
+    return redirect(`/internal/mail/bulk/${bulk.id}?saved=1`);
   }
   if (what !== 'send') return redirect('/internal/mail');
   const key = /^[A-Za-z0-9_-]{22}$/.test(value('key')) ? value('key') : contentKey(o);
@@ -584,6 +604,8 @@ export async function mailFetch(
   if (!configured()) return redirect('/internal/mail');
   if (rest === '/new' && !post) return writePage(url);
   if (rest === '/send' && post) return handleWrite(req, me);
+  if (rest === '/bulk' || rest.startsWith('/bulk/'))
+    return bulkFetch(req, url, rest.slice('/bulk'.length), me);
   if (rest === '/unread' && post) {
     const form = await req.formData().catch(() => null);
     const mail = mailById(Number(form?.get('id')));

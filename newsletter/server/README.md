@@ -37,7 +37,8 @@ program with its data in one SQLite file, sending through LAION's own mail serve
   project history (HISTORY.md); installable as an app, with push notifications. See
   [Internal area](#internal-area).
 - **Shared mailbox** `roar@laion.ai` in the internal area, for admins only: read, search, answer
-  and write, with attachments and drafts, and an API for the admins' AI agents. See
+  and write, with attachments and drafts, bulk emails with fields to fill in for each person, and
+  an API for the admins' AI agents. See
   [Shared mailbox](#shared-mailbox).
 
 ## Where it runs
@@ -260,6 +261,32 @@ the emails and the drafts here; the emails stay on the mail server.
 - **Emails are untrusted.** The page shows their text. "Show as formatted by the sender" opens the
   HTML in a locked frame without scripts and without images from the web, so senders do not see
   that it was opened. Attachments are always downloads.
+
+**Bulk email.** The button on the Mail page (or "Make it a bulk email" below an ordinary draft)
+sends one text to several people, as a separate email to each. A word in angle brackets, in the
+text or the subject, becomes a field to fill in for every email:
+
+```text
+Dear <RECIPIENT>,
+
+how are you about <TOPIC>?
+```
+
+- Fill in the fields by hand, or copy the rows from a spreadsheet and paste them into an "Email
+  address" field: first the address, then one column for each field, in the order of the text. The
+  preview shows each email as it will arrive.
+- Nothing is sent while an address or a field is missing. Links and addresses in angle brackets
+  (`<https://…>`, `<name@…>`) are left alone.
+- The emails go out one after the other, at the pace set for mailings on the admin page (10 a
+  minute unless changed), also when the page is closed. Each one appears on its own under Sent.
+- An email that the mail server refuses does not hold up the others; after three failures in a row
+  sending stops. "Stop" stops it by hand. "Send the other …" goes on, and "Edit the … not sent"
+  puts them into a new draft. Nobody gets an email twice: when the service restarts in the middle
+  of one, that one is marked as unclear and not sent again by itself.
+- At most 100 emails at once, one address per email, the same attachments for all. Only people can
+  send bulk emails, not agents through the API.
+- This is for writing to people you have a reason to write to. News for subscribers goes out as a
+  mailing on the admin page, with its unsubscribe link.
 
 **Agents.** On the Mail page an admin can make a mail key for their own AI assistant: either
 "read and send", or "read and write drafts", where a person sends each draft from the page. The key
