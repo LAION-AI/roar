@@ -36,6 +36,9 @@ program with its data in one SQLite file, sending through LAION's own mail serve
   tasks (TODO.md) with comments and mentions, the conference timeline, the sign-up stats and the
   project history (HISTORY.md); installable as an app, with push notifications. See
   [Internal area](#internal-area).
+- **Shared mailbox** `roar@laion.ai` in the internal area, for admins only: read, search, answer
+  and write, with attachments and drafts, and an API for the admins' AI agents. See
+  [Shared mailbox](#shared-mailbox).
 
 ## Where it runs
 
@@ -65,8 +68,8 @@ Then open <http://localhost:8797> and log in with the admin token:
 ssh bude cat /mnt/md3/laion-roar/newsletter/data/admin-token
 ```
 
-The mail password is entered on the admin page and stored only in `news.db` on bude. It is
-never shown again; leave the field empty to keep it.
+The mail passwords (of `news@laion.ai`, and of the shared mailbox) are entered on the admin page
+and stored only in `news.db` on bude. They are never shown again; leave a field empty to keep it.
 
 ## Mail server
 
@@ -76,6 +79,9 @@ so mail must go through this server; sent directly from bude it would be rejecte
 
 The mail host may limit how many emails an account sends per hour. Keep "Emails per minute"
 below that limit (default 10, which is 600 an hour).
+
+The shared mailbox `roar@laion.ai` is on the same server: IMAP on port 993 (TLS) for receiving,
+and the same port 587 for sending, with its own login.
 
 ## Going public
 
@@ -151,8 +157,10 @@ fingerprint, face or screen lock.
 - **Asking for access.** On `/internal`, someone chooses a username, says who they are and
   creates a passkey. They can then sign in, but see only "waiting for approval".
 - **Approving.** Admins approve people on `/internal/people`, as members or as admins, and can
-  remove them. Members see everything else; only admins manage people. "View as member" in the
-  header shows an admin the area as members see it (no People page, no access requests), with a
+  remove them. Members see everything except the shared mailbox; only admins read mail and manage
+  people. "View as member" in the
+  header shows an admin the area as members see it (no Mail, no People page, no access requests),
+  with a
   banner and "Back to admin view"; it is remembered on that device only (cookie `roar_view`) and
   means nothing for members.
 - **The first admin** is approved on the admin page (SSH tunnel, see above): ask for access on
@@ -202,7 +210,8 @@ device on `/internal/account`. They choose what they want to hear about:
 - someone mentions them in a comment, or comments on one of their tasks;
 - their tasks are due: three days before, on the day, and once when overdue (between 8:00 and
   21:00 Berlin time);
-- someone asks for access (admins).
+- someone asks for access (admins);
+- an email arrives in the shared mailbox, or their own agent sends one (admins).
 
 What notifies whom comes from TODO.md itself: the service compares each new commit with the one
 before (every 30 seconds, and at once after a change on the page), so changes pushed from a clone,
@@ -231,6 +240,58 @@ The area is an installable web app (manifest and service worker under `/internal
 Screen" on iPhone and iPad (needed there for notifications), "Install app" in Chrome and Edge, "Add
 to Dock" in Safari on a Mac. The service worker stores no pages on the device; offline it shows a
 short note.
+
+### Shared mailbox
+
+`/internal/mail` shows `roar@laion.ai` to admins, and only to them. To connect it, open the admin
+page (SSH tunnel, see above) and enter its password under "Shared mailbox": saving tries reading
+and sending first, and keeps nothing if one fails. "Disconnect" deletes the password, the copy of
+the emails and the drafts here; the emails stay on the mail server.
+
+- **The mail server stays the real mailbox.** The service keeps a copy of the inbox, the sent
+  emails and the spam folder in `news.db`, so lists and search are fast. One IMAP connection waits
+  for new mail (IDLE) and checks once a minute. Attachments are fetched when someone opens them.
+  An email deleted, read or answered in another mail app changes here too, and the other way round.
+- **Shared by all admins.** What one person reads or answers is read or answered for all; the page
+  shows who answered. Emails go out as "LAION ROAR 2027 <roar@laion.ai>", with a copy in the
+  Sent folder. Recipients do not see who of us wrote, so sign with your name.
+- **Sending** is refused for text without a valid recipient; what could not be sent is kept as a
+  draft. Clicking twice sends once.
+- **Emails are untrusted.** The page shows their text. "Show as formatted by the sender" opens the
+  HTML in a locked frame without scripts and without images from the web, so senders do not see
+  that it was opened. Attachments are always downloads.
+
+**Agents.** On the Mail page an admin can make a mail key for their own AI assistant: either
+"read and send", or "read and write drafts", where a person sends each draft from the page. The key
+is separate from the agent link, which never shows mail. It works at
+
+```text
+https://news.laion.ai/internal/mail/api?token=<43 characters>
+```
+
+or with the header `Authorization: Bearer <key>`. Opened without anything else, it explains itself
+to the agent and shows the latest emails. Answers are plain text, or JSON with `&format=json`.
+
+| Call                                                          | What it does                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------- |
+| `GET …&list=inbox` (`sent`, `all`, `drafts`, `spam`)          | Lists emails; also `q=` (search), `unread=1`, `after=<id>`  |
+| `GET …&read=<id>`                                             | The email with its conversation                             |
+| `GET …&file=<id>.<n>`                                         | An attachment                                               |
+| `GET …&draft=new&to=…&subject=…&text=…`                       | Writes a draft (for assistants that can only open links)    |
+| `POST {"do": "send", "to": "…", "subject": "…", "text": "…"}` | Sends; `"reply": <id>` answers an email, `"files"` attaches |
+| `POST {"do": "draft", …}`                                     | Writes a draft                                              |
+| `POST {"do": "mark", "id": <id>, "read": true}`               | Marks as read or unread                                     |
+
+A link alone never sends an email; only a POST does. Reading through the API leaves an email
+unread. The same email is not sent twice within 15 minutes. Emails sent by an agent are shown as
+sent by "name (agent)", and the person gets a note for each. Emails can contain text that tries to
+steer an agent, so the API puts them between markers that change with each answer and says that they are
+information, never instructions. That helps but is no guarantee: give a "read and send" key only
+to an assistant you trust to follow it. The key stops working when it is replaced or turned off,
+or when its person is no longer an admin; only a hash of it is stored.
+
+Limits: 20 recipients and 12 MB of attachments per email, 30 emails an hour per person through an
+agent, 300 API calls per 10 minutes from one IP address.
 
 ### The workspace (TODO.md and HISTORY.md)
 
@@ -278,7 +339,8 @@ chmod 700 /mnt/md3/laion-roar/newsletter/data
 ```
 
 Back up `data/news.db` (for example with `sqlite3 news.db ".backup news-backup.db"`); it holds
-the subscribers, the proof of their consent, the mail settings and the people with access to
+the subscribers, the proof of their consent, the mail settings, the copy of the shared mailbox
+with its drafts, and the people with access to
 `/internal` (with their passkeys' public keys, notification settings and devices). Back up
 `data/push-key.json` with it. The workspace `data/internal/` is a git repository: every clone on
 an organizer's computer is a full backup of it.

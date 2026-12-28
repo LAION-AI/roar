@@ -10,6 +10,21 @@ export type Message = {
   headers?: Record<string, string>;
 };
 
+const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z0-9-]{2,}$/i;
+// Domains reserved for examples and tests (RFC 2606, RFC 6761): no mail can ever arrive there.
+const RESERVED =
+  /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:example|invalid|localhost|test))$/i;
+/** The address, trimmed, if mail can be sent there; otherwise null. */
+export function normalizeEmail(raw: string) {
+  const email = raw.trim();
+  return email.length <= 254 && EMAIL.test(email) && !RESERVED.test(email) ? email : null;
+}
+
+export const smtpError = (error: unknown) => {
+  const e = error as { message?: string; response?: string; code?: string };
+  return [e.code, e.response ?? e.message].filter(Boolean).join(': ') || String(error);
+};
+
 export function createTransport(s: Settings) {
   return nodemailer.createTransport({
     host: s.smtp_host,

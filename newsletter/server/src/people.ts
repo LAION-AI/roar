@@ -131,6 +131,7 @@ export function setRole(id: number, role: Role, by: string): string | null {
        approved_by = CASE WHEN role = 'pending' AND $role != 'pending' THEN $by ELSE approved_by END
      WHERE id = $id`,
   ).run({ id, role, at: now(), by });
+  if (role !== 'admin') endMailKey(id); // the mailbox is for admins only
   return null;
 }
 
@@ -436,4 +437,60 @@ export function agentPerson(token: string): Person | null {
       p: person.id,
     });
   return person;
+}
+
+// ---- Mail keys: an admin's AI agent reads the shared mailbox and writes there (mailpages.ts) ----
+// Separate from the agent link, which many assistants may already have: off until the admin makes
+// one, for admins only (gone when they stop being one), and either "send" or "draft" (what the
+// agent writes then waits on the Mail page until a person sends it).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS mail_keys (
+    person_id INTEGER PRIMARY KEY REFERENCES people (id) ON DELETE CASCADE,
+    nonce TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    mode TEXT NOT NULL CHECK (mode IN ('send', 'draft')),
+    created_at TEXT NOT NULL,
+    used_at TEXT
+  );
+`);
+const mailToken = (personId: number, nonce: string) =>
+  createHmac('sha256', agentKey).update(`mail:${personId}:${nonce}`).digest('base64url');
+
+export type MailKeyMode = 'send' | 'draft';
+export type MailKey = AgentLink & { mode: MailKeyMode };
+export function mailKey(personId: number): MailKey | null {
+  const row = db
+    .query('SELECT nonce, mode, created_at, used_at FROM mail_keys WHERE person_id = $p')
+    .get({ p: personId }) as (Omit<MailKey, 'token'> & { nonce: string }) | null;
+  if (!row) return null;
+  const { nonce, ...rest } = row;
+  return { token: mailToken(personId, nonce), ...rest };
+}
+/** Make the admin's mail key, or a new one (the old one stops working). */
+export function makeMailKey(personId: number, mode: MailKeyMode) {
+  const nonce = randomBytes(16).toString('base64url');
+  db.query(
+    `INSERT INTO mail_keys (person_id, nonce, token_hash, mode, created_at) VALUES ($p, $n, $h, $m, $t)
+     ON CONFLICT (person_id) DO UPDATE SET nonce = $n, token_hash = $h, mode = $m, created_at = $t, used_at = NULL`,
+  ).run({ p: personId, n: nonce, h: hash(mailToken(personId, nonce)), m: mode, t: now() });
+}
+export function endMailKey(personId: number) {
+  db.query('DELETE FROM mail_keys WHERE person_id = $p').run({ p: personId });
+}
+/** The admin a mail key belongs to and what it may do (the use is noted), or null. */
+export function mailKeyPerson(token: string): { person: Person; mode: MailKeyMode } | null {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const row = db
+    .query(
+      `SELECT k.person_id, k.mode FROM mail_keys k JOIN people p ON p.id = k.person_id
+       WHERE k.token_hash = $h AND p.role = 'admin'`,
+    )
+    .get({ h: hash(token) }) as { person_id: number; mode: MailKeyMode } | null;
+  const person = row && personById(row.person_id);
+  if (!row || !person) return null;
+  db.query('UPDATE mail_keys SET used_at = $t WHERE person_id = $p').run({
+    t: now(),
+    p: person.id,
+  });
+  return { person, mode: row.mode };
 }

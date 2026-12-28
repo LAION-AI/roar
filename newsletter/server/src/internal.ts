@@ -6,6 +6,7 @@
 // the server (see workspace.ts), so every change made here is a commit by the person who made it.
 // People comment on tasks and mention each other; notify.ts tells them, on the overview and by
 // push notification. The area is also an installable app (manifest and service worker below).
+// Admins also read and answer the shared mailbox here (mailpages.ts, mailbox.ts).
 import appleIcon from '../assets/apple-touch-icon.png' with { type: 'file' };
 import icon192 from '../assets/icon-192.png' with { type: 'file' };
 import icon512 from '../assets/icon-512.png' with { type: 'file' };
@@ -13,6 +14,8 @@ import iconMaskable from '../assets/icon-maskable-512.png' with { type: 'file' }
 import { conference, timeline } from '../../../src/data/conference';
 import { counts, getSettings } from './db';
 import { escapeHtml } from './mail';
+import { configured as mailConnected, unreadMails } from './mailbox';
+import { mailApi, mailApiToken, mailCss, mailFetch, MAX_MAIL_REQUEST } from './mailpages';
 import { inline, render as markdown } from './markdown';
 import { document, html } from './pages';
 import {
@@ -42,6 +45,7 @@ import {
   type Role,
 } from './people';
 import {
+  ADMIN_KINDS,
   deviceName,
   KINDS,
   knowsEndpoint,
@@ -125,8 +129,8 @@ function viewCookie(asMember: boolean) {
 }
 /** An admin looking at the area as a member: role member for everything on the page. */
 type Viewer = Person & { preview?: boolean };
-/** Notes a member never gets, left out while an admin looks at the area as a member. */
-const hiddenKind = (me: Person) => ((me as Viewer).preview ? ('access' as const) : undefined);
+/** Notes about what only admins see; also left out while an admin looks at the area as a member. */
+const hiddenKinds = (me: Person): Kind[] => (me.role === 'admin' ? [] : ADMIN_KINDS);
 const viewSwitch = (preview: boolean, cls = 'take link') =>
   `<form method="post" action="/internal/view" class="viewas"><input type="hidden" name="as" value="${preview ? 'admin' : 'member'}"><input type="hidden" name="back" value=""><button class="${cls}" type="submit">${preview ? 'Back to admin view' : 'View as member'}</button></form>`;
 function sessionCookie(id: string, maxAge = SESSION_DAYS * 24 * 3600) {
@@ -165,6 +169,7 @@ const CSP = [
   "style-src 'unsafe-inline'",
   "img-src 'self' https://roar.laion.ai data:",
   "connect-src 'self'",
+  "frame-src 'self'",
   "manifest-src 'self'",
   "worker-src 'self'",
   "form-action 'self'",
@@ -206,7 +211,8 @@ function frame(
   flash?: { ok: boolean; text: string },
 ) {
   const pending = me?.role === 'admin' ? pendingCount() : 0;
-  const unread = me && me.role !== 'pending' ? unreadCount(me.id, hiddenKind(me)) : 0;
+  const mails = me?.role === 'admin' && mailConnected() ? unreadMails() : 0;
+  const unread = me && me.role !== 'pending' ? unreadCount(me.id, hiddenKinds(me)) : 0;
   const preview = !!(me as Viewer | null)?.preview;
   const nav =
     me && me.role !== 'pending'
@@ -215,6 +221,7 @@ function frame(
           <a href="/internal/tasks">Tasks</a>
           <a href="/internal/history">History</a>
           <a href="/internal/stats">Sign-ups</a>
+          ${me.role === 'admin' ? `<a href="/internal/mail">Mail${mails ? ` <b class="badge" title="unread emails">${mails}</b>` : ''}</a>` : ''}
           ${me.role === 'admin' ? `<a href="/internal/people">People${pending ? ` <b class="badge">${pending}</b>` : ''}</a>` : ''}
           <a class="me" href="/internal/account">${escapeHtml(me.username)}</a>
           ${me.role === 'admin' || preview ? viewSwitch(preview) : ''}
@@ -228,7 +235,7 @@ function frame(
   return document(
     `${title} · ROAR internal`,
     `<header class="top"><a class="brand" href="/internal"><img src="/internal/icon-192.png" alt="">ROAR internal</a>${nav}</header>
-    ${preview ? `<div class="flash preview" role="status"><span>You see ROAR internal as a member sees it: no People page, no access requests. Only you see it this way.</span>${viewSwitch(true, 'secondary')}</div>` : ''}
+    ${preview ? `<div class="flash preview" role="status"><span>You see ROAR internal as a member sees it: no Mail, no People page, no access requests. Only you see it this way.</span>${viewSwitch(true, 'secondary')}</div>` : ''}
     ${flash ? `<div class="flash ${flash.ok ? 'ok' : 'err'}" role="status">${escapeHtml(flash.text)}</div>` : ''}
     ${body}
     ${me && me.role !== 'pending' && body.includes('data-pick=') ? pickDialog(me) : ''}
@@ -362,7 +369,7 @@ dialog.pick .actions button { padding: .5rem 1.1rem; }
   .timeline li { grid-template-columns: 1fr; }
   .tabs { flex-basis: 100%; }
 }
-`;
+${mailCss}`;
 
 // ---- Signed out, and waiting for approval ----
 
@@ -826,7 +833,7 @@ function briefing(me: Person, token: string) {
   const others = open.filter((t) => t.who.length && !t.who.includes(mine)).sort(byDue);
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const doneLately = tasks.filter((t) => t.done && (t.doneOn ?? '') >= since);
-  const notes = noticesFor(me.id, 20, true, 'access');
+  const notes = noticesFor(me.id, 20, true, ADMIN_KINDS);
   const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
   const task = (t: Task, withWho: boolean) => {
     const bits = [
@@ -939,17 +946,17 @@ function noticeItems(list: StoredNotice[], me: Person) {
 
 /** "For you" on the overview: the notes already read (the new ones are at the top). */
 function noticeList(me: Person) {
-  const list = noticesFor(me.id, 12, false, hiddenKind(me))
+  const list = noticesFor(me.id, 12, false, hiddenKinds(me))
     .filter((n) => n.read_at)
     .slice(0, 6);
   if (list.length) return noticeItems(list, me);
-  return unreadCount(me.id, hiddenKind(me))
+  return unreadCount(me.id, hiddenKinds(me))
     ? '<p class="muted">The new ones are at the top of this page.</p>'
     : '<p class="muted">Nothing yet. You find a note here when someone gives you a task, mentions you or comments on one of your tasks, and before your tasks are due. <a href="/internal/account#notifications">Turn on notifications</a> to get them on your phone or computer too.</p>';
 }
 
 function newForYou(me: Person) {
-  const fresh = noticesFor(me.id, 20, true, hiddenKind(me));
+  const fresh = noticesFor(me.id, 20, true, hiddenKinds(me));
   if (!fresh.length) return '';
   return `<div class="card new">
       <h2>New for you <a href="/internal/notices">all notes</a></h2>
@@ -965,10 +972,11 @@ const kindLabel: Record<string, string> = {
   talk: 'Comment',
   due: 'Deadline',
   access: 'Access request',
+  mail: 'Email',
 };
 
 function noticesPage(me: Person) {
-  const list = noticesFor(me.id, 100, false, hiddenKind(me));
+  const list = noticesFor(me.id, 100, false, hiddenKinds(me));
   return frame(
     'For you',
     `<div class="card">
@@ -1103,7 +1111,7 @@ function peoplePage(me: Person, flash?: { ok: boolean; text: string }) {
     'People',
     `<div class="card">
       <h1>People</h1>
-      <p class="muted">Anyone can ask for access with a username and a passkey. They see nothing until you approve them. Members see everything here; admins can also approve and remove people.</p>
+      <p class="muted">Anyone can ask for access with a username and a passkey. They see nothing until you approve them. Members see everything here except the mail; admins can also read and send the shared mail, and approve and remove people.</p>
       <div class="scroll"><table>
         <thead><tr><th>Username</th><th>Role</th><th>Asked</th><th>Last sign-in</th><th>Passkeys</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
@@ -1116,13 +1124,15 @@ function peoplePage(me: Person, flash?: { ok: boolean; text: string }) {
 
 function accountPage(me: Person, flash?: { ok: boolean; text: string }) {
   const off = notifyOff(me.id);
-  const kinds = (Object.keys(KINDS) as Kind[]).filter((k) => k !== 'access' || me.role === 'admin');
+  const kinds = (Object.keys(KINDS) as Kind[]).filter(
+    (k) => me.role === 'admin' || !ADMIN_KINDS.includes(k),
+  );
   const devices = subscriptionsOf(me.id);
   return frame(
     'Account',
     `<div class="card">
       <h1>${escapeHtml(me.username)}</h1>
-      <p>${me.role === 'admin' ? 'Admin: you can approve and remove people.' : 'Member.'}</p>
+      <p>${me.role === 'admin' ? 'Admin: you can approve and remove people, and read and answer the shared mailbox.' : 'Member.'}</p>
       <h2>Passkeys</h2>
       <p class="muted">On a computer that does not have your passkey, choose "Use a phone or tablet" when you sign in and scan the code with your phone. Once you are signed in there, add a passkey on that computer, so it signs in directly next time.</p>
       <p><button id="addkey" type="button">Add a passkey on this device</button></p>
@@ -1610,6 +1620,17 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
   const post = req.method === 'POST';
   // Form posts come from these pages; the agent link's API is authorized by its token instead.
   const agentCall = path === '/internal' && url.searchParams.has('token');
+  const isMail = path === '/internal/mail' || path.startsWith('/internal/mail/');
+  if (Number(req.headers.get('content-length') ?? 0) > (isMail ? MAX_MAIL_REQUEST : 1024 * 1024))
+    return new Response('Too large.', { status: 413 });
+  // Agents with a mail key: the key alone counts, never the browser's sign-in.
+  if (path === '/internal/mail/api') {
+    if (!allow(`mail-api:${ip}`, 300, 10 * MINUTE))
+      return new Response('Too many requests. Wait ten minutes.', { status: 429 });
+    if (!mailApiToken(req, url))
+      return new Response('This address needs a mail key.', { status: 401 });
+    return mailApi(req, url);
+  }
   if (post && !agentCall && !sameOrigin(req)) return new Response('Forbidden', { status: 403 });
 
   const file = publicFiles[path];
@@ -1845,7 +1866,7 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
   const noticePath = /^\/internal\/notices\/(\d+)$/.exec(path);
   if (noticePath && !post) {
     const n = noticeById(me.id, Number(noticePath[1]));
-    if (!n)
+    if (!n || hiddenKinds(me).includes(n.kind as Kind))
       return page(
         frame(
           'Not found',
@@ -1864,6 +1885,7 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
         `(${deviceName(req.headers.get('user-agent') ?? '')})`,
       );
     if (!n.read_at) markRead(me.id, n.id);
+    if (n.kind === 'mail') return redirect(n.url); // the email is its own page
     return page(noticePage(me, n));
   }
   if (post && path === '/internal/notices/read') {
@@ -2000,7 +2022,7 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
     const form = await readForm(req);
     // Only the choices on the page change (members do not see "access"; it keeps its setting).
     const shown = (Object.keys(KINDS) as Kind[]).filter(
-      (k) => k !== 'access' || me.role === 'admin',
+      (k) => me.role === 'admin' || !ADMIN_KINDS.includes(k),
     );
     setNotifyOff(me.id, [
       ...notifyOff(me.id).filter((k) => !shown.includes(k)),
@@ -2015,6 +2037,13 @@ export async function internalFetch(req: Request, ip: string): Promise<Response>
   }
 
   // -- Admins --
+  if (isMail) {
+    if (me.role !== 'admin') return redirect('/internal');
+    const view = await mailFetch(req, url, path, me);
+    return view instanceof Response
+      ? view
+      : page(frame(view.title, view.body, me, view.flash), view.status);
+  }
   if (path === '/internal/people' || path.startsWith('/internal/people/')) {
     if (me.role !== 'admin') return redirect('/internal');
     if (!post) return page(peoplePage(me));

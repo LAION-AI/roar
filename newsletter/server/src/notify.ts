@@ -74,8 +74,11 @@ export const KINDS = {
   talk: 'Someone mentions you, or comments on one of your tasks',
   due: 'Your tasks are due: three days before, on the day, and when overdue',
   access: 'Someone asks for access (admins)',
+  mail: 'An email arrives in the shared mailbox, or your agent sends one (admins)',
 } as const;
 export type Kind = keyof typeof KINDS;
+/** Notes only admins may see: members, and admins looking at the area as a member, never do. */
+export const ADMIN_KINDS: Kind[] = ['access', 'mail'];
 export type Quote = { by: string; date: string | null; text: string };
 export type Notice = {
   kind: Kind;
@@ -122,17 +125,16 @@ const stored = (row: Record<string, unknown> | null): StoredNotice | null =>
       } as StoredNotice)
     : null;
 
-/** `except`: leave out notes of this kind (an admin looking at the area as a member). */
-export const noticesFor = (personId: number, limit = 10, unreadOnly = false, except?: Kind) =>
+const without = (kinds: Kind[]) =>
+  kinds.length ? `AND kind NOT IN (${kinds.map((k) => `'${k}'`).join(', ')})` : '';
+/** `except`: leave out notes of these kinds (ADMIN_KINDS, for everyone but admins). */
+export const noticesFor = (personId: number, limit = 10, unreadOnly = false, except: Kind[] = []) =>
   (
     db
       .query(
-        `SELECT * FROM notices WHERE person_id = $id ${unreadOnly ? 'AND read_at IS NULL' : ''} ${except ? 'AND kind != $except' : ''} ORDER BY id DESC LIMIT $limit`,
+        `SELECT * FROM notices WHERE person_id = $id ${unreadOnly ? 'AND read_at IS NULL' : ''} ${without(except)} ORDER BY id DESC LIMIT $limit`,
       )
-      .all(except ? { id: personId, limit, except } : { id: personId, limit }) as Record<
-      string,
-      unknown
-    >[]
+      .all({ id: personId, limit }) as Record<string, unknown>[]
   ).map((r) => stored(r)!);
 /** One of the person's own notes (nobody sees another person's). */
 export const noticeById = (personId: number, id: number) =>
@@ -141,13 +143,13 @@ export const noticeById = (personId: number, id: number) =>
       .query('SELECT * FROM notices WHERE person_id = $p AND id = $id')
       .get({ p: personId, id }) as Record<string, unknown> | null,
   );
-export const unreadCount = (personId: number, except?: Kind) =>
+export const unreadCount = (personId: number, except: Kind[] = []) =>
   (
     db
       .query(
-        `SELECT count(*) AS n FROM notices WHERE person_id = $p AND read_at IS NULL ${except ? 'AND kind != $except' : ''}`,
+        `SELECT count(*) AS n FROM notices WHERE person_id = $p AND read_at IS NULL ${without(except)}`,
       )
-      .get(except ? { p: personId, except } : { p: personId }) as { n: number }
+      .get({ p: personId }) as { n: number }
   ).n;
 /**
  * The note last pushed to the person, if that was in the last two minutes and it is still unread:
@@ -174,6 +176,14 @@ export const markRead = (personId: number, id?: number) =>
       `UPDATE notices SET read_at = $t WHERE person_id = $p AND read_at IS NULL ${id === undefined ? '' : 'AND id = $id'}`,
     )
     .run({ t: now(), p: personId, ...(id === undefined ? {} : { id }) });
+
+/** Someone opened what a note is about, without going through the note. */
+export const markReadAt = (personId: number, url: string) =>
+  db
+    .query(
+      'UPDATE notices SET read_at = $t WHERE person_id = $p AND url = $url AND read_at IS NULL',
+    )
+    .run({ t: now(), p: personId, url });
 
 // ---- Web Push ----
 
@@ -443,11 +453,12 @@ export async function notify(personId: number, notice: Notice) {
       at: now(),
     });
   if (!added.changes || notifyOff(personId).includes(notice.kind)) return;
-  // A tap opens the note's own page: what happened, and the task as it is now.
+  // A tap opens the note's own page: what happened, and the task as it is now. An email is its
+  // own page.
   const message = {
     title: short(notice.title, 80),
     body: short(notice.body),
-    url: `/internal/notices/${added.lastInsertRowid}`,
+    url: notice.kind === 'mail' ? notice.url : `/internal/notices/${added.lastInsertRowid}`,
     tag: notice.key.slice(0, 60),
     unread: unreadCount(personId),
   };

@@ -74,6 +74,14 @@ export const defaultSettings = {
   public_url: 'https://news.laion.ai',
   site_url: 'https://roar.laion.ai',
   rate_per_minute: '10',
+  // The shared mailbox admins read and answer on /internal/mail (mailbox.ts). It sends through the
+  // mail server above, with its own login; box_address is also the username.
+  box_address: 'roar@laion.ai',
+  box_name: 'LAION ROAR 2027',
+  box_pass: '',
+  imap_host: 'webtop.vra.ro',
+  imap_port: '993',
+  imap_security: 'tls', // 'tls' (port 993), 'starttls' (port 143) or 'none'
 };
 export type Settings = typeof defaultSettings;
 export type SettingKey = keyof Settings;

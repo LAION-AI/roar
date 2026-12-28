@@ -33,8 +33,25 @@ import {
   composeProblem,
   emptyComposed,
 } from './compose';
-import { addUnsubscribeFooter, confirmationEmail, escapeHtml, send, testEmail } from './mail';
+import {
+  addUnsubscribeFooter,
+  confirmationEmail,
+  escapeHtml,
+  normalizeEmail,
+  send,
+  smtpError,
+  testEmail,
+} from './mail';
 import { adminPage, field, html, loginPage, publicPage } from './pages';
+import {
+  configured as mailConnected,
+  disconnectMailbox,
+  mailboxStatus,
+  reconnectMailbox,
+  startMailbox,
+  tryMailbox,
+} from './mailbox';
+import { MAX_MAIL_REQUEST } from './mailpages';
 import { isStatsToken, statsResponse, statsToken, statsTokenFile } from './stats';
 import { internalFetch } from './internal';
 import { allPeople, removePerson, setRole, type Role } from './people';
@@ -52,15 +69,6 @@ const log = (...args: unknown[]) => console.log(new Date().toISOString(), ...arg
 type ServerLike = { requestIP(request: Request): { address: string } | null };
 
 // ---- Helpers ----
-
-const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z0-9-]{2,}$/i;
-// Domains reserved for examples and tests (RFC 2606, RFC 6761): no mail can ever arrive there.
-const RESERVED =
-  /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:example|invalid|localhost|test))$/i;
-function normalizeEmail(raw: string) {
-  const email = raw.trim();
-  return email.length <= 254 && EMAIL.test(email) && !RESERVED.test(email) ? email : null;
-}
 
 const hits = new Map<string, number[]>();
 function allow(key: string, limit: number, windowMs: number) {
@@ -110,10 +118,6 @@ const personalize = (body: string, unsubscribeUrl: string) =>
     ? body.replace(/\{\{\s*UNSUBSCRIBE_URL\s*\}\}/g, escapeHtml(unsubscribeUrl))
     : addUnsubscribeFooter(body, unsubscribeUrl);
 
-const smtpError = (error: unknown) => {
-  const e = error as { message?: string; response?: string; code?: string };
-  return [e.code, e.response ?? e.message].filter(Boolean).join(': ') || String(error);
-};
 // The mail server refused the recipient for good (5xx), for example because the address does not
 // exist. Trying again cannot help.
 const recipientRefused = (error: unknown) => {
@@ -294,6 +298,11 @@ function unsubscribe(req: Request, url: URL, s: Settings) {
 
 async function publicFetch(req: Request, server: ServerLike) {
   const url = new URL(req.url);
+  if (
+    !url.pathname.startsWith('/internal') &&
+    Number(req.headers.get('content-length') ?? 0) > 1024 * 1024
+  )
+    return new Response('Too large', { status: 413 });
   const s = getSettings();
   const accept = req.headers.get('accept') ?? '';
   const json = accept.includes('application/json') && !accept.includes('text/html');
@@ -451,6 +460,8 @@ function dashboard(flash?: { ok: boolean; text: string }, testTo = '') {
 
     ${internalCard()}
 
+    ${mailboxCard(s)}
+
     <div class="card">
       <h2>Subscribers</h2>
       <p class="muted">Latest 500. <a href="/subscribers.csv">Download all as CSV</a>, with the sign-up and confirmation times and IP addresses that prove consent.</p>
@@ -461,6 +472,51 @@ function dashboard(flash?: { ok: boolean; text: string }, testTo = '') {
     </div>`,
     flash,
   );
+}
+
+// The shared mailbox that admins read and answer on /internal/mail. Its password is entered here
+// (SSH tunnel only), so it never passes through the public website.
+function mailboxCard(s: Settings) {
+  const security = (
+    [
+      ['tls', 'TLS (port 993)'],
+      ['starttls', 'STARTTLS (port 143)'],
+      ['none', 'None (not recommended)'],
+    ] as const
+  )
+    .map(
+      ([value, label]) =>
+        `<option value="${value}"${s.imap_security === value ? ' selected' : ''}>${label}</option>`,
+    )
+    .join('');
+  const status = mailboxStatus();
+  const state = !mailConnected(s)
+    ? 'Not connected yet.'
+    : status.error
+      ? `Not working: ${escapeHtml(status.error)}`
+      : status.checkedAt
+        ? 'Connected.'
+        : 'Connecting…';
+  return `<div class="card" id="mailbox">
+      <h2>Shared mailbox</h2>
+      <p class="muted">Admins read and answer it on <a href="${escapeHtml(s.public_url)}/internal/mail">${escapeHtml(s.public_url)}/internal/mail</a>. It sends through the SMTP server above, with its own login. Saving tries the login first. <b>${state}</b></p>
+      <form method="post" action="/mailbox">
+        <div class="grid">
+          ${field('box_address', 'Address', s.box_address, { hint: 'Also the username' })}
+          ${field('box_pass', 'Password', '', {
+            type: 'password',
+            hint: 'Of this mailbox',
+            placeholder: s.box_pass ? 'Saved. Leave empty to keep it.' : 'Not set yet',
+          })}
+          ${field('box_name', 'Sender name', s.box_name, { hint: 'What recipients see' })}
+          ${field('imap_host', 'IMAP server', s.imap_host, { hint: 'For receiving' })}
+          ${field('imap_port', 'Port', s.imap_port, { hint: 'bude can reach 993 and 143' })}
+          <label>Security<span>Of the IMAP server</span><select name="imap_security">${security}</select></label>
+        </div>
+        <button type="submit">Check and save</button>
+      </form>
+      ${mailConnected(s) ? `<form method="post" action="/mailbox/off" style="margin-top:1rem" onsubmit="return confirm('Disconnect the mailbox? The password, the copy of the emails and the drafts are deleted here; the emails stay on the mail server.')"><button class="danger" type="submit">Disconnect</button></form>` : ''}
+    </div>`;
 }
 
 // People with access to /internal. Here only to approve the first admin (and as a way back in
@@ -677,6 +733,51 @@ async function adminFetch(req: Request): Promise<Response> {
     saveSettings(values);
     log('settings saved');
     return redirect('/?saved=1');
+  }
+
+  if (path === '/mailbox' && req.method === 'POST') {
+    const form = await readForm(req);
+    const before = getSettings();
+    const values: Partial<Settings> = {};
+    for (const key of [
+      'box_address',
+      'box_name',
+      'imap_host',
+      'imap_port',
+      'imap_security',
+    ] as const)
+      values[key] = (form[key] ?? before[key]).trim();
+    if (form.box_pass) values.box_pass = form.box_pass;
+    const s = { ...before, ...values };
+    const bad = (text: string) => html(dashboard({ ok: false, text }));
+    const address = s.box_address;
+    if (!/^[^\s@]+@[^\s@]+$/.test(address)) return bad('Enter the address of the mailbox.');
+    if (!/^\d{1,5}$/.test(s.imap_port)) return bad('The port must be a number like 993.');
+    if (!['tls', 'starttls', 'none'].includes(s.imap_security)) return bad('Choose the security.');
+    if (!s.box_pass) return bad('Enter the password of the mailbox.');
+    const moved = address.toLowerCase() !== before.box_address.toLowerCase();
+    if (moved && !form.box_pass) return bad('Another mailbox needs its own password.');
+    const { reading, sending } = await tryMailbox(s);
+    if (reading || sending) {
+      log('mailbox settings refused:', reading || 'reading works', '/', sending || 'sending works');
+      return bad(
+        `Not saved. Reading: ${reading || 'works'}\nSending: ${sending || 'works'}\nCheck the address and the password.`,
+      );
+    }
+    saveSettings(values);
+    reconnectMailbox(moved);
+    log('mailbox connected');
+    return html(
+      dashboard({
+        ok: true,
+        text: `Connected: reading and sending both work. The emails are on ${s.public_url}/internal/mail in a moment.`,
+      }),
+    );
+  }
+  if (path === '/mailbox/off' && req.method === 'POST') {
+    disconnectMailbox();
+    log('mailbox disconnected');
+    return html(dashboard({ ok: true, text: 'The mailbox is disconnected.' }));
   }
 
   if (path === '/test' && req.method === 'POST') {
@@ -961,7 +1062,8 @@ const onError = (error: Error) => {
 Bun.serve({
   hostname: HOST,
   port: PUBLIC_PORT,
-  maxRequestBodySize: 1024 * 1024, // room for editing TODO.md and HISTORY.md on /internal
+  // Attachments on /internal/mail; everything else takes 1 MB (here and in internal.ts).
+  maxRequestBodySize: MAX_MAIL_REQUEST,
   fetch: (req, server) => publicFetch(req, server),
   error: onError,
 });
@@ -974,6 +1076,7 @@ Bun.serve({
 });
 setTimeout(tick, 2000);
 startNotifier();
+startMailbox();
 
 log(`ROAR news: public on http://${HOST}:${PUBLIC_PORT}, admin on http://${HOST}:${ADMIN_PORT}`);
 log(`data in ${dataDir}; admin token in ${adminTokenFile}; stats link token in ${statsTokenFile}`);
