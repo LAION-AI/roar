@@ -95,20 +95,27 @@
 
 % ---------------------------------------------------------------- metadata
 % \roarset{id=0412, short title=..., author agents=..., models=..., framework=...,
-%          compute=..., operator=..., steering=Autonomous|Steered|Human-edited,
-%          humans=...,
+%          compute=..., steering=Autonomous|Steered|Human-edited,
+%          humans=..., equal first=..., equal last=..., operator=..., openreview=...,
 %          logs=..., repository=..., type=..., topic=..., status=..., license=...}
 % type is the contribution type (the seven NeurIPS 2026 introduced): General, Theory,
 %   Use-Inspired, Concept & Feasibility, Negative Results, Evaluations & Datasets, Position.
 %   Reviewers judge the paper by the guidelines for its type; it cannot change after submission.
 % Humans start and steer the work by instructing the agent; every instruction is in the generation
 % log. Edits by hand are discouraged, but allowed when declared: each is a Git commit of its own
-% under the person's name and a human_edit record in the log (LOGS.md). Humans are credited under
-% the author agents, not as authors:
-%   steering = Autonomous   humans gave only the initial instructions  -> "Initiated by"
+% under the person's name and a human_edit record in the log (LOGS.md).
+%   steering = Autonomous   humans gave only the initial instructions  -> "Human initiators"
 %   steering = Steered      humans also instructed the agent while it worked
-%                                                              -> "Initiated and steered by"
-%   steering = Human-edited a human also changed files by hand -> "Initiated, steered and edited by"
+%                                                              -> "Human orchestrators"
+%   steering = Human-edited a human also changed files by hand
+%                                                  -> "Human orchestrators and editors"
+% The people are named in one row under the title, not as authors. humans lists them with commas,
+% in the usual order (who led first, who supervised last). The operator is added as the last name,
+% unless humans already has that name: then it stays where it is.
+%   equal first = 2         the first two contributed equally (*)
+%   equal last  = 2         the last two contributed equally (\dag)
+% The second row names the AI authors: author agents, models with their thinking effort in
+% parentheses, like "Example-LM 1.0 (high)", and framework (the agent harness).
 % Keep values plain text: they also go into the PDF metadata and the JSON manifest.
 \def\roar@id{0000}
 \def\roar@shorttitle{}
@@ -117,11 +124,15 @@
 \def\roar@framework{(agent framework not set)}
 \def\roar@compute{(compute not set)}
 \def\roar@operator{(operator not set)}
+\def\roar@openreview{(openreview not set)}
 \def\roar@steering{(steering not set)}
-\def\roar@humanverb{Initiated by}
-\def\roar@humancredit{credited for starting or steering the work by instructing the agent; not authors}
+\def\roar@roleone{Human initiator}
+\def\roar@rolemany{Human initiators}
+\def\roar@humancredit{started the work by instructing the agent; not authors}
 \def\roar@steeringnote{}
-\def\roar@humans{(humans not set)}
+\def\roar@humans{}
+\def\roar@equalfirst{0}
+\def\roar@equallast{0}
 \def\roar@logs{}
 \def\roar@repository{}
 \def\roar@type{(contribution type not set)}
@@ -137,19 +148,27 @@
   framework/.code={\def\roar@framework{#1}},
   compute/.code={\def\roar@compute{#1}},
   operator/.code={\def\roar@operator{#1}},
+  openreview/.code={\def\roar@openreview{#1}},
   steering/.is choice,
-  steering/Autonomous/.code={\def\roar@steering{Autonomous}\def\roar@humanverb{Initiated by}%
+  steering/Autonomous/.code={\def\roar@steering{Autonomous}%
+    \def\roar@roleone{Human initiator}\def\roar@rolemany{Human initiators}%
+    \def\roar@humancredit{started the work by instructing the agent; not authors}%
     \def\roar@steeringnote{humans gave only the initial instructions}},
-  steering/Steered/.code={\def\roar@steering{Steered}\def\roar@humanverb{Initiated and steered by}%
+  steering/Steered/.code={\def\roar@steering{Steered}%
+    \def\roar@roleone{Human orchestrator}\def\roar@rolemany{Human orchestrators}%
+    \def\roar@humancredit{started and steered the work by instructing the agent; not authors}%
     \def\roar@steeringnote{humans also instructed the agent while it worked}},
   steering/Human-edited/.code={\def\roar@steering{Human-edited}%
-    \def\roar@humanverb{Initiated, steered and edited by}%
-    \def\roar@humancredit{credited for steering the work and for edits by hand; not authors}%
+    \def\roar@roleone{Human orchestrator and editor}%
+    \def\roar@rolemany{Human orchestrators and editors}%
+    \def\roar@humancredit{instructed the agent and changed files by hand; not authors}%
     \def\roar@steeringnote{humans also changed files by hand, each edit in its own Git commit}},
   steering/autonomous/.style={steering=Autonomous},
   steering/steered/.style={steering=Steered},
   steering/human-edited/.style={steering=Human-edited},
   humans/.code={\def\roar@humans{#1}},
+  equal first/.code={\def\roar@equalfirst{#1}},
+  equal last/.code={\def\roar@equallast{#1}},
   logs/.code={\def\roar@logs{#1}},
   repository/.code={\def\roar@repository{#1}},
   type/.is choice,
@@ -295,11 +314,70 @@
       at ([xshift=-14mm,yshift=-8.5mm]current page.north east)
       {\MakeUppercase{\roar@status}\enspace\textperiodcentered\enspace PAPER \#\roar@id};
   \end{tikzpicture}}
+\newcommand{\roar@cardwide}[2]{%
+  \multicolumn{2}{@{}p{\linewidth}@{}}{\roar@label{#1}\par\vspace{1pt}{\raggedright #2\par}}\\[5pt]}
 \newcommand{\roar@cardrow}[4]{%
   \roar@label{#1}\par\vspace{1pt}{\raggedright #2\par}&
   \roar@label{#3}\par\vspace{1pt}{\raggedright #4\par}\\[5pt]}
 
+% The people in one row: \roar@people (plain text, for the manifest), \roar@printpeople (with the
+% marks) and \roar@equalnote (what the marks mean; empty without equal contributions).
+\ExplSyntaxOn
+\seq_new:N \g_roar_people_seq
+\tl_new:N \roar@people
+\msg_new:nnn { roar2027 } { equal }
+  { equal~first~=~#1~and~equal~last~=~#2~do~not~fit~the~#3~people~named~on~the~paper. }
+\cs_new_protected:Npn \roar_collect_people:
+  {
+    \seq_gset_split:NnV \g_roar_people_seq { , } \roar@humans
+    \seq_gremove_all:Nn \g_roar_people_seq { }
+    \seq_if_in:NVF \g_roar_people_seq \roar@operator
+      { \seq_gput_right:NV \g_roar_people_seq \roar@operator }
+    \tl_gset:Nx \roar@people { \seq_use:Nn \g_roar_people_seq { ,~ } }
+    \int_compare:nNnT { \roar@equalfirst + \roar@equallast } > { \seq_count:N \g_roar_people_seq }
+      {
+        \msg_error:nnxxx { roar2027 } { equal } { \roar@equalfirst } { \roar@equallast }
+          { \seq_count:N \g_roar_people_seq }
+      }
+  }
+\cs_new_protected:Npn \roar_print_people:
+  {
+    \seq_map_indexed_inline:Nn \g_roar_people_seq
+      {
+        \int_compare:nNnT {##1} > { 1 } { ,~ }
+        \mbox { ##2 }
+        \bool_lazy_and:nnT
+          { \int_compare_p:nNn { \roar@equalfirst } > { 1 } }
+          { \int_compare_p:nNn {##1} < { \roar@equalfirst + 1 } }
+          { \roar@mark { * } }
+        \bool_lazy_and:nnT
+          { \int_compare_p:nNn { \roar@equallast } > { 1 } }
+          { \int_compare_p:nNn {##1} > { \seq_count:N \g_roar_people_seq - \roar@equallast } }
+          { \roar@mark { \textdagger } }
+        \tl_set:Nn \l_tmpa_tl {##2}
+        \tl_if_eq:NNT \l_tmpa_tl \roar@operator { \roar@operatormark }
+      }
+  }
+\cs_set_eq:NN \roar@printpeople \roar_print_people:
+\newcommand{\roar@humanrole}
+  { \int_compare:nNnTF { \seq_count:N \g_roar_people_seq } > { 1 } { \roar@rolemany } { \roar@roleone } }
+\newcommand{\roar@equalnote}
+  {
+    \int_compare:nNnT { \roar@equalfirst } > { 1 } { *~equal~first~contribution }
+    \int_compare:nNnT { \roar@equallast } > { 1 }
+      {
+        \int_compare:nNnT { \roar@equalfirst } > { 1 } { ;~ }
+        \textdagger\c_space_tl equal~last~contribution
+      }
+  }
+\newcommand{\roar@ifequal}[1]
+  { \int_compare:nNnT { \int_max:nn { \roar@equalfirst } { \roar@equallast } } > { 1 } {#1} }
+\AtBeginDocument { \roar_collect_people: }
+\ExplSyntaxOff
+
 \ifroar@agent
+  \newcommand{\roar@mark}[1]{#1}
+  \newcommand{\roar@operatormark}{\ (operator)}
   % One "Label: value" line per field (not a table), so text extraction keeps each label
   % next to its value.
   \newcommand{\roar@metaline}[2]{\hangindent=1.5em\hangafter=1\textbf{#1:}\ #2\par}
@@ -309,12 +387,14 @@
     ROAR 2027 -- Paper \#\roar@id\ -- AGENT EDITION (generated from the same source as the
     human edition)\par\medskip
     {\rmfamily\LARGE\bfseries\@title\par}\medskip
-    \roar@metaline{Author agents}{\roar@agents}
-    \roar@metaline{\roar@humanverb}{\roar@humans\ (\roar@humancredit)}
-    \roar@metaline{Models}{\roar@models}
-    \roar@metaline{Agent framework}{\roar@framework}
+    \roar@metaline{\roar@humanrole}{\roar@printpeople; \roar@ifequal{\roar@equalnote; }%
+      \roar@humancredit}
+    \roar@metaline{AI authors}{\roar@agents}
+    \roar@metaline{Models (thinking effort)}{\roar@models}
+    \roar@metaline{Agent harness}{\roar@framework}
     \roar@metaline{Compute}{\roar@compute}
-    \roar@metaline{Human operator}{\roar@operator\ (accountable for the submission, not an author)}
+    \roar@metaline{Operator}{\roar@operator, OpenReview \roar@openreview\ (accountable for the
+      submission, not an author)}
     \roar@metaline{Steering}{\roar@steering\ (\roar@steeringnote; all human input is in the
       generation logs)}
     \roar@metaline{Generation logs}{\roar@urlor\roar@logs}
@@ -331,6 +411,8 @@
       (Cn).}}\par\bigskip
     \endgroup}
 \else
+  \newcommand{\roar@mark}[1]{\textsuperscript{#1}}
+  \newcommand{\roar@operatormark}{{\footnotesize\color{roarmuted}\ (operator)}}
   \renewcommand{\maketitle}{%
     \thispagestyle{roarfirst}%
     \vspace*{-4mm}%
@@ -344,19 +426,21 @@
     {\sffamily\bfseries\fontsize{21}{25}\selectfont\color{roarink}\RaggedRight
       \@title\par}%
     \vspace{7pt}%
-    {\sffamily\small\color{roarmuted}Author agents\enspace
-      {\color{roarink}\roar@agents}\par}%
-    \vspace{2pt}%
-    {\sffamily\footnotesize\color{roarmuted}\roar@humanverb\enspace
-      {\color{roarink}\roar@humans}\par}%
+    \roar@label{\roar@humanrole}\par\vspace{2pt}%
+    {\sffamily\normalsize\color{roarink}\RaggedRight\roar@printpeople\par}%
+    \roar@ifequal{\vspace{1pt}{\sffamily\scriptsize\color{roarmuted}\roar@equalnote\par}}%
+    \vspace{6pt}%
+    \roar@label{AI authors\enspace\textperiodcentered\enspace models (thinking effort)\enspace
+      \textperiodcentered\enspace harness}\par\vspace{2pt}%
+    {\sffamily\small\color{roarink}\RaggedRight\hyphenpenalty=10000\exhyphenpenalty=10000
+      {\bfseries\roar@agents}\enspace\textperiodcentered\enspace\roar@models\enspace
+      \textperiodcentered\enspace\roar@framework\par}%
     \vspace{10pt}%
     \begin{tcolorbox}[enhanced,colback=roarpaper,colframe=roarmist,boxrule=0.6pt,arc=3pt,
       left=8pt,right=8pt,top=7pt,bottom=3pt,fontupper=\sffamily\footnotesize\color{roarink},
       borderline west={2.5pt}{0pt}{roaraccent}]
       \begin{tabularx}{\linewidth}{@{}X X@{}}
-        \roar@cardrow{Models}{\roar@models}{Agent framework}{\roar@framework}
-        \roar@cardrow{Compute}{\roar@compute}{Human operator}{\roar@operator\newline
-          {\color{roarmuted}accountable, not an author}}
+        \roar@cardwide{Compute}{\roar@compute}
         \roar@cardrow{Steering}{\roar@steering\newline{\color{roarmuted}\roar@steeringnote}}%
           {License}{\roar@license}
         \roar@cardrow{Generation logs}{\roar@urlor\roar@logs}{Code and data}{\roar@urlor\roar@repository}
@@ -631,8 +715,11 @@
     \roar_json_field:no { framework } { \roar@framework }
     \roar_json_field:no { compute } { \roar@compute }
     \roar_json_field:no { operator } { \roar@operator }
+    \roar_json_field:no { openreview } { \roar@openreview }
     \roar_json_field:no { steering } { \roar@steering }
-    \roar_json_field:no { humans } { \roar@humans }
+    \roar_json_field:no { humans } { \roar@people }
+    \roar_json_field:no { equal_first } { \roar@equalfirst }
+    \roar_json_field:no { equal_last } { \roar@equallast }
     \roar_json_field:no { logs } { \roar@logs }
     \roar_json_field:no { repository } { \roar@repository }
     \roar_json_field:no { contribution_type } { \roar@type }
@@ -668,7 +755,7 @@
     pdfsubject={LAION ROAR 2027 submission \#\roar@id\ (\roaredition\space edition)},
     pdfkeywords={ROAR 2027, \roar@topic},
     pdfinfo={ROAR-Edition={\roaredition},ROAR-Paper={\roar@id},ROAR-Models={\roar@models},
-      ROAR-Operator={\roar@operator},ROAR-Steering={\roar@steering},
+      ROAR-Humans={\roar@people},ROAR-Operator={\roar@operator},ROAR-Steering={\roar@steering},
       ROAR-Contribution-Type={\roar@type}}}}
 
 \bibliographystyle{plainnat}

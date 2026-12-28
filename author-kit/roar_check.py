@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""roar check: is this LAION ROAR 2027 submission ready? (preview v0.3)
+"""roar check: is this LAION ROAR 2027 submission ready? (preview v0.4)
 
 Checks the build of both editions, the claims manifest, the LaTeX source for hidden text, the
 references, generation log, reproduction plan, run reports and pinned source archive.
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import roar_reproduce as repro
 
-VERSION = "0.3"
+VERSION = "0.4"
 OK, WARN, FAIL = "ok", "warn", "fail"
 
 
@@ -142,8 +142,8 @@ def check_build(r, d, paper):
 
 # ------------------------------------------------------------------ manifest
 NOT_SET = re.compile(r"\(.*not set\)")
-FIELDS = ["title", "author_agents", "models", "framework", "compute", "operator", "steering",
-          "humans", "logs", "repository", "contribution_type", "topic", "license"]
+FIELDS = ["title", "author_agents", "models", "framework", "compute", "operator", "openreview",
+          "steering", "humans", "logs", "repository", "contribution_type", "topic", "license"]
 # The contribution types NeurIPS 2026 introduced; reviewers judge a paper by the guidelines for its type.
 TYPES = ["General", "Theory", "Use-Inspired", "Concept & Feasibility", "Negative Results",
          "Evaluations & Datasets", "Position"]
@@ -170,6 +170,9 @@ def check_manifest(r, d, paper):
         r.fail("Metadata missing in \\roarset", missing)
     else:
         r.ok(f"Metadata complete ({len(FIELDS)} fields)")
+    profile = str(m.get("openreview", ""))
+    if profile and not NOT_SET.search(profile) and not re.fullmatch(r"~\S+\d", profile):
+        r.fail("'openreview' needs the operator's OpenReview profile ID, like ~First_Last1", [profile])
     for key in ("logs", "repository"):
         value = str(m.get(key, ""))
         if not repro.public_url(value):
@@ -554,10 +557,15 @@ def check_log(r, d, paper, log_arg, manifest):
             errors.append(f"header: '{key}' missing")
     models = {}
     for m in header.get("models") or []:
-        if isinstance(m, dict) and all(m.get(k) for k in ("id", "family", "version")):
+        if isinstance(m, dict) and all(m.get(k) for k in ("id", "family", "version", "effort")):
             models[m["id"]] = m
         else:
-            errors.append("header: every model needs 'id', 'family' and 'version'")
+            errors.append("header: every model needs 'id', 'family', 'version' and 'effort'"
+                          " (its thinking effort; 'default' or 'none' if there is none to name)")
+    operator = header.get("operator") if isinstance(header.get("operator"), dict) else {}
+    for key, field in (("name", "operator"), ("openreview", "openreview")):
+        if manifest and operator.get(key) != manifest.get(field):
+            errors.append(f"header: operator '{key}' does not match \\roarset{{{field}}}")
     if footer.get("type") != "footer":
         errors.append("the last record must be the footer")
         footer = {}
@@ -745,6 +753,12 @@ def check_log(r, d, paper, log_arg, manifest):
         undeclared = sorted({m["family"] for m in models.values() if m["family"].lower() not in declared})
         if undeclared:
             r.warn("Model families in the log that \\roarset{models} does not mention", undeclared)
+        # Efforts stand in parentheses after the model: Example-LM 1.0 (high)
+        named = {part.strip() for group in re.findall(r"\(([^()]*)\)", declared) for part in group.split(",")}
+        efforts = sorted({f"{m['family']} {m['version']} ({m['effort']})" for m in models.values()
+                          if str(m["effort"]).strip().lower() not in named})
+        if efforts:
+            r.fail("Name the thinking effort of every model in \\roarset{models}, as in the log", efforts)
     files = {path.relative_to(d).as_posix()}
     for ev in events:
         if isinstance(ev.get("content_ref"), dict):
@@ -814,7 +828,8 @@ def check_reproduction(r, root, manifest, logged, args):
     example = manifest.get("status") == "Example" and manifest.get("id") == "0001"
     if args.submission or not example:
         placeholders = {"author_agents": "ExampleAgent", "models": "Example-LM",
-                        "framework": "Example Framework", "operator": "~A_Operator1",
+                        "framework": "Example Framework", "operator": "A. Operator",
+                        "openreview": "~A_Operator1",
                         "logs": "roar2027-example-log"}
         if (manifest.get("status") != "Submitted" or not repro.text(manifest.get("id"))
                 or manifest["id"] in ("0000", "0001")

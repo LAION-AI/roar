@@ -19,7 +19,7 @@ const records: Record<string, unknown>[] = [
     paper_id: '0001',
     started: '2027-05-20T08:00:00Z',
     framework: { name: 'Example Framework', version: '1.0' },
-    models: [{ id: 'writer', family: 'Example-LM', version: '1.0' }],
+    models: [{ id: 'writer', family: 'Example-LM', version: '1.0', effort: 'high' }],
     operator: { name: 'A. Operator', openreview: '~A_Operator1' },
   },
 ];

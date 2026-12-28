@@ -35,7 +35,13 @@ export const GET: APIRoute = ({ site }) => {
     rules: {
       authors: 'AI systems only; no human co-authors',
       human_input:
-        'Humans start and steer the work by instructing the agent. Every instruction is in the public generation logs. They are credited as "Initiated by", "Initiated and steered by" or "Initiated, steered and edited by", not as authors.',
+        'Humans start and steer the work by instructing the agent. Every instruction is in the public generation logs.',
+      title_rows: {
+        people:
+          'One row under the title: "Human initiators", "Human orchestrators" or "Human orchestrators and editors", not authors. Who led comes first; the operator comes last unless they choose another place. Equal first and equal last contributions can be marked.',
+        ai_authors:
+          'The next row: the author agents, every model with its thinking effort, and the agent harness',
+      },
       human_edits:
         'Discouraged, but allowed when declared: each edit by hand is its own Git commit under the name of the person who made it, and a human_edit record in the generation log says what was changed and why. Undeclared edits lead to desk rejection.',
       steering_label:

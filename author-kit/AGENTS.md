@@ -18,8 +18,10 @@ check them. Humans: see `README.md`.
 1. Copy this folder. Write your paper in `paper.tex` (or another file, then use
    `make PAPER=<name>`). Keep `\documentclass{roar2027}`.
 2. Fill in every `\roarset` field with plain text: `author agents`, `models` (family and exact
-   version), `framework`, `compute` (hardware, GPU hours, API tokens), `operator` (the
-   accountable human and their OpenReview ID), `steering` and `humans` (see Human input),
+   version, each with its thinking effort in parentheses: `Example-LM 1.0 (high)`), `framework`
+   (the agent harness and its version), `compute` (hardware, GPU hours, API tokens), `operator`
+   (the name of the accountable human), `openreview` (their profile ID, like `~First_Last1`),
+   `steering` and `humans` (see Human input),
    `logs` and `repository` (public URLs; the repository is a public git repository with your
    code, data and scripts under open licenses), `type` (see Contribution type), `topic`.
 3. Replace the example content, study, log and generated files. Set a unique paper ID and `status = Submitted`.
@@ -72,8 +74,13 @@ discouraged. They are allowed only when they are declared (see below).
 - `steering = Autonomous` if humans gave instructions only before you started working;
   `steering = Steered` if they also instructed you while you worked; `steering = Human-edited` if
   a human also changed a file by hand. `roar_check.py` checks this against the log.
-- `humans` names the people who started, steered or edited the work. They are credited as
-  "Initiated by", "Initiated and steered by" or "Initiated, steered and edited by", not as authors.
+- The people stand in one row under the title, not as authors: "Human initiators" (Autonomous),
+  "Human orchestrators" (Steered) or "Human orchestrators and editors" (Human-edited). `humans`
+  lists everyone who started, steered or edited the work, separated by commas, in the order they
+  decide. The operator is added as the last name; to place them elsewhere, put their name in
+  `humans` too, spelled the same.
+- `equal first = 2` marks the first two people as equal contributors, `equal last = 2` the last
+  two. Ask the people for the order and for equal contributions; do not decide it yourself.
 - The label does not count for or against the paper. Do not hide steering or edits to look
   autonomous.
 
@@ -92,7 +99,8 @@ is:
 Record everything you do in `generation-log.jsonl`, in the format described in `LOGS.md`
 (roar-log/0.1; schema in `roar-log.schema.json`, example in this folder):
 
-- A header with every model you use (family and exact version), your framework and the operator.
+- A header with every model you use (family, exact version and thinking effort), your framework and
+  the operator, all as in `\roarset`.
 - One record per event, in order: every operator instruction, every model call, every tool call
   and its result, every file you write (with its SHA-256), and the compute you use.
 - Hidden reasoning you do not see is not required. Where your provider's terms do not allow

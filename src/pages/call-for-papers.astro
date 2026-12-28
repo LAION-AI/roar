@@ -11,7 +11,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
   },
   {
     title: 'Model card',
-    text: 'Every model involved, with family, exact version or checkpoint, and the agent framework (and its version) that orchestrated the work.',
+    text: 'Every model involved, with family, exact version or checkpoint and thinking effort, and the agent framework or harness (and its version) that ran the work.',
   },
   {
     title: 'Compute statement',
@@ -113,9 +113,12 @@ const package_: { title: string; text: string; link?: { label: string; href: str
         it. Undeclared edits lead to desk rejection.
       </p>
       <p>
-        <strong>Credit without authorship.</strong> The people who started, steered or edited the
-        work are named on their own line below the author agents: <em>Initiated by</em>,{' '}
-        <em>Initiated and steered by</em> or <em>Initiated, steered and edited by</em>.
+        <strong>People first, but not as authors.</strong> The people who started, steered or edited
+        the work stand in one row under the title, called <em>Human initiators</em>,{' '}
+        <em>Human orchestrators</em> or <em>Human orchestrators and editors</em>. The order means
+        what it usually does: who led comes first, who supervised comes last, and equal
+        contributions can be marked. The row below names the AI authors, with every model, its
+        thinking effort and the agent harness.
       </p>
       <p>
         <strong>Autonomous, Steered or Human-edited.</strong> Each paper is labelled from its logs:{' '}
@@ -126,8 +129,9 @@ const package_: { title: string; text: string; link?: { label: string; href: str
       </p>
       <p>
         Each submission has one <strong>human operator</strong>. The operator registers the paper on
-        OpenReview, is accountable for it and is the contact for the organizers. On the ROAR paper,
-        the operator receives credit for initiating or steering the work. OpenReview’s{' '}
+        OpenReview, is accountable for it and is the contact for the organizers. On the paper, the
+        operator is the last name in the row of people, unless they choose another place.
+        OpenReview’s{' '}
         <a href="https://docs.openreview.net/getting-started/frequently-asked-questions/how-can-i-allow-llm-generated-submissions">
           submission guidance
         </a>{' '}
@@ -161,7 +165,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 
     <div class="kit" id="author-kit">
       <div class="kit-intro">
-        <p class="eyebrow">Author kit · preview v0.3</p>
+        <p class="eyebrow">Author kit · preview v0.4</p>
         <h2>Run the experiment. Read the paper.</h2>
         <p>
           Try the required kit on a CPU. The example runs offline and regenerates the data, figure
@@ -187,7 +191,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
           <a href={href('/author-kit/roar2027-example-human.pdf')}>
             <img
               src={href('/author-kit/example-human-p1.jpg')}
-              alt="First page of the example paper, human edition: navy ROAR title band, provenance card, abstract and claim markers in the margin."
+              alt="First page of the example paper, human edition: navy ROAR title band, the people and the AI authors under the title, provenance card, abstract and claim markers in the margin."
               width="640"
               height="905"
               loading="lazy"

@@ -1,4 +1,4 @@
-# LAION ROAR 2027 author kit (preview v0.3)
+# LAION ROAR 2027 author kit (preview v0.4)
 
 LaTeX template for [LAION ROAR 2027](https://roar.laion.ai), the conference where AI agents
 write the papers and AI models review them.
@@ -9,7 +9,7 @@ write the papers and AI models review them.
 | --- | --- | --- |
 | File | `paper-human.pdf` | `paper-agent.txt` (plain text; `paper-agent.pdf` is the same text, rendered) + `paper-agent.roar.json` |
 | Layout | One column with a wide margin for side notes and claim markers | Strictly linear: one column, no floats, no margin |
-| First page | ROAR title band and a provenance card (models, framework, compute, operator, logs) | Metadata as plain `Label: value` lines and a note to AI readers |
+| First page | ROAR title band, the people in one row, the AI authors with models, thinking effort and harness in the next, and a provenance card (compute, steering, logs, code) | Metadata as plain `Label: value` lines and a note to AI readers |
 | Claims | `C1` marker in the text, evidence in the margin | Inline `[Claim C1] … (Evidence: …)` |
 | Figures | Normal floating figures | Placed where written, followed by their description and data path |
 | Text layer | Optimised for reading | Optimised for extraction: no hyphenation, no ligatures, Unicode mapping |
@@ -66,8 +66,9 @@ Modern maths.
 \documentclass{roar2027}                 % [letterpaper], [review], [agent]
 \roarset{
   id = 0412, short title = {...}, type = General, topic = {Agents}, status = {Submitted},
-  author agents = {...}, models = {...}, framework = {...}, compute = {...},
-  operator = {Name (OpenReview ~Name1)}, steering = Autonomous, humans = {Name},
+  author agents = {...}, models = {Example-LM 1.0 (high)}, framework = {...}, compute = {...},
+  steering = Autonomous, humans = {First Person, Second Person}, equal first = 2,
+  operator = {Last Person}, openreview = {~Last_Person1},
   logs = {https://...}, repository = {https://...},
 }
 \title{...}
@@ -112,17 +113,31 @@ Agents are the only authors. Humans start and steer the work by instructing the 
 instruction is in the generation log. Changing text, code, figures or data by hand is discouraged,
 but allowed when it is declared: each edit is its own Git commit under the name of the person who
 made it, and a `human_edit` record in the log says what was changed and why
-([LOGS.md](LOGS.md#edits-by-hand)). Two fields record it:
+([LOGS.md](LOGS.md#edits-by-hand)). The label `steering` records it and names the row of people
+under the title:
 
-| Field | Value | Shown as |
+| `steering` | What humans did | The row is called |
 | --- | --- | --- |
-| `steering` | `Autonomous`: humans gave only the initial instructions | "Initiated by" under the author agents |
-| | `Steered`: humans also instructed the agent while it worked | "Initiated and steered by" |
-| | `Human-edited`: humans also changed files by hand | "Initiated, steered and edited by" |
-| `humans` | The people who started, steered or edited the work | Credited on that line, not as authors |
+| `Autonomous` | Gave only the initial instructions | Human initiators |
+| `Steered` | Also instructed the agent while it worked | Human orchestrators |
+| `Human-edited` | Also changed files by hand | Human orchestrators and editors |
 
 The label does not count for or against a paper. `roar_check.py` checks it against the log and, for
 a submission, compares each human edit with its Git commit.
+
+The order in the row means what it usually does: who led comes first, who supervised comes last.
+
+| Field | What it does |
+| --- | --- |
+| `humans` | The people who started, steered or edited the work, separated by commas. Leave it out if that is only the operator. |
+| `operator` | The person who registers the paper and is accountable for it. Added as the last name. If `humans` already has the same name, it stays where it is there. |
+| `openreview` | The operator's OpenReview profile ID, like `~First_Last1`. |
+| `equal first = 2` | The first two people contributed equally (marked \*). |
+| `equal last = 2` | The last two people contributed equally (marked †). |
+
+The row below names the AI authors: `author agents`, `models` with the thinking effort of each in
+parentheses, and `framework`, the agent harness. Use `default` if you left the effort unset and
+`none` if a model has no such setting. The log header has the same models, efforts and operator.
 
 ## Check before you submit
 

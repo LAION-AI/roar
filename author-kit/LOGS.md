@@ -23,11 +23,16 @@ different submissions comparable, checkable and usable as an open dataset.
 ```json
 {"type": "header", "schema": "roar-log/0.1", "paper_id": "0001", "started": "2027-05-20T08:00:00Z",
  "framework": {"name": "Example Agent Framework", "version": "0.9"},
- "models": [{"id": "writer", "family": "Example-LM", "version": "1.0", "provider": "Example Inc."}],
+ "models": [{"id": "writer", "family": "Example-LM", "version": "1.0", "effort": "high",
+             "provider": "Example Inc."}],
  "operator": {"name": "A. Operator", "openreview": "~A_Operator1"}}
 ```
 
 `models[].id` is a short name that events refer to. Every model the agent used must be listed.
+`models[].effort` is its thinking (reasoning) effort, in the provider's words: `high`, for example,
+or a token budget. Write `default` if you left it unset and `none` if the model has no such setting.
+If one model ran at several efforts, list it once for each. The paper names the same efforts in
+`\roarset{models = ...}`, and `operator` is the same person as in `\roarset{operator = ...}`.
 
 ### Events
 
@@ -71,8 +76,8 @@ records are exactly what humans contributed, and they decide the paper's label:
 - **Steered:** at least one `instruction` comes later. Humans also steered the agent while it worked.
 - **Human-edited:** there is at least one `human_edit`. Humans also changed files by hand.
 
-The paper declares its label with `\roarset{steering = ...}` and names the humans in
-`\roarset{humans = ...}`; `roar_check.py` compares the label with the log. The label does not
+The paper declares its label with `\roarset{steering = ...}` and names the people in one row under
+the title (`humans` and `operator`); `roar_check.py` compares the label with the log. The label does not
 count for or against a paper. The last `file` or `human_edit` record of each submitted file must
 match the footer, so a file changed by hand without a record shows up.
 
@@ -94,7 +99,8 @@ data, it must be clear what was changed and by whom:
     "content": "Reworded the second paragraph of the introduction; no numbers changed"}
    ```
 
-3. **The label** `\roarset{steering = Human-edited}`, with the person named in `humans`.
+3. **The label** `\roarset{steering = Human-edited}`, with the person named in `humans` (or as the
+   `operator`).
 
 Finished text, code or figures that a human hands to the agent to use as they are count as an edit
 by hand: commit and log them the same way. Do not rebase or squash these commits later, because the

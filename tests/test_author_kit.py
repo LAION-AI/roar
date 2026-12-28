@@ -224,7 +224,7 @@ class KitTest(unittest.TestCase):
         self.assertIn(f"paper.tex: Test User, commit {edit['commit'][:12]}: Reworded one sentence", report)
         self.assertIn("1 commit(s) with human edits match the log", report)
         agent_text = (self.root / "paper-agent.txt").read_text()
-        self.assertIn("Initiated, steered and edited by", agent_text)
+        self.assertIn("Human orchestrator and editor: Test User (operator)", agent_text)
 
     def test_human_edits_need_the_label_and_a_name(self):
         self.log_edit("paper.tex", "a" * 40, actor="A. Operator")
@@ -235,6 +235,56 @@ class KitTest(unittest.TestCase):
         report = self.check()
         self.assertIn("full SHA", report)
         self.assertIn("what changed", report)
+
+    def build_people(self, fields):
+        """Build the agent edition with other people; return the build, the people line, the manifest."""
+        paper = self.root / "paper.tex"
+        text = (KIT / "paper.tex").read_text()
+        old = "  operator      = {A. Operator},\n"
+        self.assertIn(old, text)
+        paper.write_text(text.replace(old, fields))
+        build = subprocess.run(["make", "agent"], cwd=self.root, text=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if build.returncode:
+            return build, "", {}
+        lines = (self.root / "paper-agent.txt").read_text().split("AI authors:")[0]
+        return build, " ".join(lines.split()), json.loads((self.root / "paper-agent.roar.json").read_text())
+
+    def test_people_stand_in_one_row_with_the_operator_last(self):
+        _, line, manifest = self.build_people(
+            "  humans = {Ada One, Ben Two, Cem Three}, operator = {Dee Four},\n"
+            "  equal first = 2, equal last = 2,\n")
+        self.assertIn("Human orchestrators: Ada One*, Ben Two*, Cem Three†, Dee Four† (operator);", line)
+        self.assertIn("* equal first contribution; † equal last contribution", line)
+        self.assertEqual(manifest["humans"], "Ada One, Ben Two, Cem Three, Dee Four")
+        self.assertEqual((manifest["operator"], manifest["equal_first"], manifest["equal_last"]),
+                         ("Dee Four", "2", "2"))
+        _, line, manifest = self.build_people("  humans = {Dee Four, Ada One}, operator = {Dee Four},\n")
+        self.assertIn("Human orchestrators: Dee Four (operator), Ada One;", line)
+        self.assertNotIn("equal", line)
+        self.assertEqual(manifest["humans"], "Dee Four, Ada One")
+
+    def test_more_equal_contributors_than_people_is_an_error(self):
+        build, _, _ = self.build_people(
+            "  humans = {Ada One}, operator = {Dee Four}, equal first = 2, equal last = 1,\n")
+        self.assertNotEqual(build.returncode, 0)
+        self.assertIn("do not fit", build.stdout.replace("\n", ""))  # LaTeX wraps its messages
+
+    def test_log_header_matches_the_title(self):
+        log = self.root / "generation-log.jsonl"
+        original = log.read_text()
+
+        def report(change):
+            events = [json.loads(line) for line in original.splitlines()]
+            change(events[0])
+            log.write_text("".join(json.dumps(ev) + "\n" for ev in events))
+            return self.check()
+
+        self.assertIn("'version' and 'effort'", report(lambda h: h["models"][0].pop("effort")))
+        self.assertIn("Example-LM 1.0 (low)", report(lambda h: h["models"][0].update(effort="low")))
+        self.assertIn("operator 'name' does not match", report(lambda h: h["operator"].update(name="B. Other")))
+        self.assertIn("operator 'openreview' does not match",
+                      report(lambda h: h["operator"].update(openreview="~B_Other1")))
 
     def test_undeclared_edit_is_an_error(self):
         path = self.root / "paper.tex"

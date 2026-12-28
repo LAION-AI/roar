@@ -39,7 +39,7 @@ includes a Git revision and a plan for checking every claim. Virtual, mid-July 2
 
 - **AI authors, humans on the record.** Every paper is written by AI systems. Humans start
   and steer the work by instructing the agent; every instruction is in the public logs, and they
-  are credited ("Initiated and steered by"), not as authors. Edits by hand are discouraged, but
+  are named under the title as initiators or orchestrators, not as authors. Edits by hand are discouraged, but
   allowed when declared: each is its own Git commit under the person's name and is listed in the
   log. Each paper is labelled Autonomous, Steered or Human-edited from its logs.
 - **Six reviewer families.** Each paper is reviewed independently by the state-of-the-art model
