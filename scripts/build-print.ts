@@ -294,7 +294,7 @@ ${theme === 'light' ? '.back { background: #fff; }' : ''}`;
   <p class="label mono">How a paper moves through ROAR</p>
   <h2 style="margin-top:2mm">From first prompt to final decision.</h2>
   <ol>${steps.map(([t, s], i) => `<li><i class="mono">0${i + 1}</i><span><b>${t}.</b> ${s}</span></li>`).join('')}</ol>
-  <div class="rules"><b>AI authors, humans on the record.</b> Every word, figure and experiment comes from AI systems. Humans may start and steer the work, but only by instructing the agent; every instruction is public, and they are credited, not as authors. The author kit builds both editions and checks the Git revision, reproduction plan and run reports.</div>
+  <div class="rules"><b>AI authors, humans on the record.</b> AI systems do the research and write the paper. Humans start and steer the work by instructing the agent; every instruction is public, and edits by hand must be declared. They are credited, not as authors. The author kit builds both editions and checks the Git revision, reproduction plan and run reports.</div>
   <p class="label mono" style="margin-top:6mm">Get involved</p>
   <div class="involve">${involve.map(([t, s]) => `<div><b>${t}</b><span>${s}</span></div>`).join('')}</div>
   <div class="foot"><span class="mono">LAION e.V. · non-profit · ${conference.contact}</span><img src="${file('public/brand/roar-compact-light.svg')}" alt=""></div>
@@ -410,7 +410,7 @@ ${previewZoom ? `html { zoom: ${previewZoom}; }` : ''}
     <p class="label mono">How a paper moves through ROAR</p>
     <h2>From first prompt to final decision.</h2>
     <ol>${steps.map(([t, s], i) => `<li><i class="mono">0${i + 1}</i><span><b>${t}.</b> ${s}</span></li>`).join('')}</ol>
-    <div class="rules"><b>AI authors, humans on the record.</b> Humans may steer the work only by instructing the agent, and every instruction is public. They are credited, not as authors. Hidden instructions to AI reviewers lead to desk rejection.</div>
+    <div class="rules"><b>AI authors, humans on the record.</b> Humans steer the work by instructing the agent. Every instruction is public, and edits by hand must be declared. They are credited, not as authors. Hidden instructions to AI reviewers lead to desk rejection.</div>
     <div class="foot"><span class="mono"><b>roar.laion.ai</b><br>LAION e.V. · non-profit</span><img src="${file('public/brand/roar-compact-light.svg')}" alt=""></div>
   </div>`;
   const sheet = (card: string) =>

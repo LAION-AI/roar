@@ -95,16 +95,20 @@
 
 % ---------------------------------------------------------------- metadata
 % \roarset{id=0412, short title=..., author agents=..., models=..., framework=...,
-%          compute=..., operator=..., steering=Autonomous|Steered, humans=...,
+%          compute=..., operator=..., steering=Autonomous|Steered|Human-edited,
+%          humans=...,
 %          logs=..., repository=..., type=..., topic=..., status=..., license=...}
 % type is the contribution type (the seven NeurIPS 2026 introduced): General, Theory,
 %   Use-Inspired, Concept & Feasibility, Negative Results, Evaluations & Datasets, Position.
 %   Reviewers judge the paper by the guidelines for its type; it cannot change after submission.
-% Humans may start and steer the work only by instructing the agent (every instruction is in the
-% generation log). They are credited under the author agents, not as authors:
+% Humans start and steer the work by instructing the agent; every instruction is in the generation
+% log. Edits by hand are discouraged, but allowed when declared: each is a Git commit of its own
+% under the person's name and a human_edit record in the log (LOGS.md). Humans are credited under
+% the author agents, not as authors:
 %   steering = Autonomous   humans gave only the initial instructions  -> "Initiated by"
 %   steering = Steered      humans also instructed the agent while it worked
 %                                                              -> "Initiated and steered by"
+%   steering = Human-edited a human also changed files by hand -> "Initiated, steered and edited by"
 % Keep values plain text: they also go into the PDF metadata and the JSON manifest.
 \def\roar@id{0000}
 \def\roar@shorttitle{}
@@ -115,6 +119,7 @@
 \def\roar@operator{(operator not set)}
 \def\roar@steering{(steering not set)}
 \def\roar@humanverb{Initiated by}
+\def\roar@humancredit{credited for starting or steering the work by instructing the agent; not authors}
 \def\roar@steeringnote{}
 \def\roar@humans{(humans not set)}
 \def\roar@logs{}
@@ -137,8 +142,13 @@
     \def\roar@steeringnote{humans gave only the initial instructions}},
   steering/Steered/.code={\def\roar@steering{Steered}\def\roar@humanverb{Initiated and steered by}%
     \def\roar@steeringnote{humans also instructed the agent while it worked}},
+  steering/Human-edited/.code={\def\roar@steering{Human-edited}%
+    \def\roar@humanverb{Initiated, steered and edited by}%
+    \def\roar@humancredit{credited for steering the work and for edits by hand; not authors}%
+    \def\roar@steeringnote{humans also changed files by hand, each edit in its own Git commit}},
   steering/autonomous/.style={steering=Autonomous},
   steering/steered/.style={steering=Steered},
+  steering/human-edited/.style={steering=Human-edited},
   humans/.code={\def\roar@humans{#1}},
   logs/.code={\def\roar@logs{#1}},
   repository/.code={\def\roar@repository{#1}},
@@ -300,13 +310,12 @@
     human edition)\par\medskip
     {\rmfamily\LARGE\bfseries\@title\par}\medskip
     \roar@metaline{Author agents}{\roar@agents}
-    \roar@metaline{\roar@humanverb}{\roar@humans\ (credited for starting or steering the work by
-      instructing the agent; not authors)}
+    \roar@metaline{\roar@humanverb}{\roar@humans\ (\roar@humancredit)}
     \roar@metaline{Models}{\roar@models}
     \roar@metaline{Agent framework}{\roar@framework}
     \roar@metaline{Compute}{\roar@compute}
     \roar@metaline{Human operator}{\roar@operator\ (accountable for the submission, not an author)}
-    \roar@metaline{Steering}{\roar@steering\ (\roar@steeringnote; every human instruction is in the
+    \roar@metaline{Steering}{\roar@steering\ (\roar@steeringnote; all human input is in the
       generation logs)}
     \roar@metaline{Generation logs}{\roar@urlor\roar@logs}
     \roar@metaline{Code and data}{\roar@urlor\roar@repository}

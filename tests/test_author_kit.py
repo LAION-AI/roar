@@ -12,6 +12,7 @@ import unittest
 
 KIT = Path(__file__).resolve().parents[1] / "author-kit"
 sys.path.insert(0, str(KIT))
+import roar_check
 import roar_reproduce as rp
 
 
@@ -158,7 +159,7 @@ class KitTest(unittest.TestCase):
         self.git("commit", "-qam", "new revision")
         self.check()
 
-    def test_submission_from_clean_checkout(self):
+    def prepare_submission(self):
         # A local fixture exercises the real admission path, without publishing anything.
         def metadata(text):
             return (text.replace("ExampleAgent", "TestAgent").replace("Example-LM", "Test-LM")
@@ -181,13 +182,100 @@ class KitTest(unittest.TestCase):
         self.git("init", "-q")
         self.git("add", ".")
         self.git("commit", "-qm", "test paper")
+
+    def make_submission(self):
         result = subprocess.run(["make", "submission"], cwd=self.root, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(result.returncode, 0, result.stdout[-3000:])
+
+    def test_submission_from_clean_checkout(self):
+        self.prepare_submission()
+        self.make_submission()
         report = json.loads(self.check("--submission", "--strict", passed=True))
         self.assertEqual(report["git_commit"], self.git("rev-parse", "HEAD"))
         (self.root / ".roar/submission.json").unlink()
         self.assertIn("Missing Git record", self.check("--submission"))
+
+    def log_edit(self, name, commit, actor="Test User", what="Reworded one sentence"):
+        """Declare the current bytes of a file as a human edit at the end of the log."""
+        log, path = self.root / "generation-log.jsonl", self.root / name
+        events = [json.loads(line) for line in log.read_text().splitlines()]
+        footer = events.pop()
+        edit = {"seq": len(events), "t": events[-1]["t"], "type": "human_edit", "actor": actor,
+                "path": name, "sha256": rp.sha256(path), "bytes": path.stat().st_size,
+                "commit": commit, "content": what}
+        for item in footer["outputs"]:
+            if item["path"] == name:
+                item["sha256"] = edit["sha256"]
+        log.write_text("".join(json.dumps(ev) + "\n" for ev in [*events, edit, footer]))
+        return edit
+
+    def test_declared_human_edit_is_accepted(self):
+        self.prepare_submission()
+        paper = self.root / "paper.tex"
+        paper.write_text(paper.read_text().replace("= Steered", "= Human-edited"))
+        self.assertIn("Human-edited", paper.read_text())
+        self.git("commit", "-qam", "Edited by hand", "--author", "Test User <user@example.org>")
+        edit = self.log_edit("paper.tex", self.git("rev-parse", "HEAD"))
+        self.git("commit", "-qam", "Log the edit")
+        self.make_submission()
+        report = self.check("--submission", "--strict", passed=True)
+        self.assertIn("Human input: Human-edited", report)
+        self.assertIn(f"paper.tex: Test User, commit {edit['commit'][:12]}: Reworded one sentence", report)
+        self.assertIn("1 commit(s) with human edits match the log", report)
+        agent_text = (self.root / "paper-agent.txt").read_text()
+        self.assertIn("Initiated, steered and edited by", agent_text)
+
+    def test_human_edits_need_the_label_and_a_name(self):
+        self.log_edit("paper.tex", "a" * 40, actor="A. Operator")
+        self.assertIn("set steering = Human-edited", self.check())
+        self.log_edit("paper.tex", "a" * 40, actor="Somebody Else")
+        self.assertIn("missing from", self.check())
+        self.log_edit("paper.tex", "abc123", what=" ")
+        report = self.check()
+        self.assertIn("full SHA", report)
+        self.assertIn("what changed", report)
+
+    def test_undeclared_edit_is_an_error(self):
+        path = self.root / "paper.tex"
+        path.write_text(path.read_text() + "% changed by hand\n")
+        self.assertIn("differ from the log", self.check())
+
+    def test_human_edit_commits_must_match_the_log(self):
+        study = self.root / "sub"  # a study in a folder of a larger repository
+        study.mkdir()
+        self.git("init", "-q")
+        (study / "a.txt").write_text("agent")
+        (study / "b.txt").write_text("agent")
+        self.git("add", "sub")
+        self.git("commit", "-qm", "agent")
+
+        def commit(author, **files):
+            for name, content in files.items():
+                (study / f"{name}.txt").write_text(content)
+            self.git("add", "sub")
+            self.git("commit", "-qm", "edit", "--author", f"{author} <user@example.org>")
+            return self.git("rev-parse", "HEAD")
+
+        def edit(sha, content, actor="Test User", name="a.txt"):
+            return {"commit": sha, "actor": actor, "path": name,
+                    "sha256": hashlib.sha256(content.encode()).hexdigest()}
+
+        def problems(*edits):
+            report = roar_check.Report()
+            report.start("Git")
+            roar_check.check_human_edits(report, study, list(edits))
+            return json.dumps(report.items) if report.count(roar_check.FAIL) else ""
+
+        one = commit("Test User", a="by hand")
+        self.assertEqual(problems(edit(one, "by hand")), "")
+        self.assertIn("commit's author is Test User", problems(edit(one, "by hand", actor="TestAgent")))
+        self.assertIn("does not match the log", problems(edit(one, "something else")))
+        self.assertIn("does not change b.txt", problems(edit(one, "by hand"), edit(one, "agent", name="b.txt")))
+        self.assertIn("not in the history", problems(edit("a" * 40, "by hand")))
+        two = commit("Test User", a="again", b="more")
+        self.assertIn("files the log does not list: sub/b.txt", problems(edit(two, "again")))
+        self.assertEqual(problems(edit(one, "by hand"), edit(two, "again"), edit(two, "more", name="b.txt")), "")
 
     def test_git_export_must_include_exact_checked_files(self):
         self.git("init", "-q")

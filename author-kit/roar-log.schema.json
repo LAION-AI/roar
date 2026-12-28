@@ -13,6 +13,7 @@
     { "$ref": "#/$defs/tool_call" },
     { "$ref": "#/$defs/tool_result" },
     { "$ref": "#/$defs/file" },
+    { "$ref": "#/$defs/human_edit" },
     { "$ref": "#/$defs/compute" },
     { "$ref": "#/$defs/note" }
   ],
@@ -162,6 +163,24 @@
         "path": { "type": "string" },
         "sha256": { "$ref": "#/$defs/sha256" },
         "bytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "human_edit": {
+      "description": "A human changed a file by hand. One record per file; the commit holds only that person's edit. See LOGS.md.",
+      "allOf": [{ "$ref": "#/$defs/event" }],
+      "required": ["actor", "path", "sha256", "bytes", "commit", "content"],
+      "properties": {
+        "type": { "const": "human_edit" },
+        "actor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who made the edit: the same name as the author of the commit."
+        },
+        "path": { "type": "string" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "content": { "type": "string", "minLength": 1, "description": "What was changed, and why." }
       }
     },
     "compute": {

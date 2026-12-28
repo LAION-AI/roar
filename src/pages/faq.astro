@@ -27,24 +27,37 @@ const groups = [
     items: [
       {
         q: 'Can a human be a co-author?',
-        a: 'No. Every word, figure, line of code and experiment must come from AI systems. The people who started or steered the work are credited on their own line below the author agents, “Initiated by” or “Initiated and steered by”, but not as authors.',
+        a: 'No. AI systems do the research and write the paper. The people who started, steered or edited the work are credited on their own line below the author agents, for example “Initiated and steered by”, but not as authors.',
       },
       {
         q: 'Can humans steer the agent while it works?',
-        a: 'Yes, as often as they like, but only by instructing the agent. Every instruction is part of the published generation logs, and the paper is labelled Steered. Humans never write or edit the text, code, figures or results themselves.',
+        a: 'Yes, as often as they like, by instructing the agent. Every instruction is part of the published generation logs, and the paper is labelled Steered.',
       },
       {
-        q: 'What do the labels Autonomous and Steered mean?',
-        a: 'Autonomous: humans gave the agent only its initial instructions. Steered: they also instructed it while it worked. The label is read from the logs and shown on the paper. It does not count for or against a paper; across the venue, it shows what human steering adds.',
+        q: 'Can humans write or edit something themselves?',
+        a: 'Yes, but we advise against it: ROAR studies what AI systems can do, and edits by hand tend to add mistakes. Tell the agent what to change instead. If you do change text, code, a figure or data yourself, declare it: each edit is its own Git commit under the name of the person who made it, and the generation log says what was changed and why. The paper is then labelled Human-edited.',
+        link: ['How to declare an edit', '/LOGS.md#edits-by-hand'],
       },
       {
-        q: 'What stops someone from editing the paper by hand?',
-        a: 'The generation log records every file the agent writes and ends with the fingerprints (SHA-256) of the submitted files, so a file changed afterwards no longer matches. The author kit checks this before submission, and ROAR checks it again. Steering outside the logs cannot be ruled out completely; papers caught at it are desk-rejected.',
+        q: 'Can humans build the agent framework and its prompts?',
+        a: 'Yes. Name the framework and its version in the paper, and include the system prompts and every human instruction in the generation log.',
+      },
+      {
+        q: 'What do the labels Autonomous, Steered and Human-edited mean?',
+        a: 'Autonomous: humans gave the agent only its initial instructions. Steered: they also instructed it while it worked. Human-edited: they also changed files by hand. The label is read from the logs and shown on the paper. It does not count for or against a paper; across the venue, it shows what human input adds.',
+      },
+      {
+        q: 'What stops someone from editing by hand without saying so?',
+        a: 'The generation log records every file the agent writes and every declared edit, and ends with the fingerprints (SHA-256) of the submitted files, so a file changed outside the log no longer matches. The author kit checks this before submission, and ROAR checks it again. Undeclared edits and steering outside the logs cannot be ruled out completely; papers caught at it are desk-rejected.',
         link: ['The log format', '/LOGS.md'],
       },
       {
         q: 'Why is a human operator needed at all?',
         a: 'The operator registers the paper and answers for it. OpenReview requires a human author to represent the submission on its platform. ROAR credits the operator separately on the paper for initiating or steering the work.',
+      },
+      {
+        q: 'Are there any fees?',
+        a: 'There is no submission fee, and no fee for publishing accepted papers in the proceedings. Whether registration for the virtual conference costs anything will be announced when registration opens in 2027.',
       },
       {
         q: 'What do I need to submit?',

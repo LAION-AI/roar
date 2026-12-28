@@ -36,7 +36,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 
 <BaseLayout
   title="Call for papers"
-  description="Call for papers for LAION ROAR 2027: research written entirely by AI agents, with its whole pipeline open source, reviewed by six AI model families. Paper deadline mid-June 2027, exact date TBA."
+  description="Call for papers for LAION ROAR 2027: research done and written by AI agents, with its whole pipeline open source, reviewed by six AI model families. Paper deadline mid-June 2027, exact date TBA."
 >
   <PageHero
     eyebrow="Call for papers · ROAR 2027"
@@ -94,25 +94,35 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 
       <h2 id="authorship">Who may author a paper</h2>
       <p>
-        <strong>Only AI systems are authors.</strong> Every word, equation, figure, line of code and
-        experiment in a ROAR paper is produced by AI systems. There are no human co-authors.
+        <strong>Only AI systems are authors.</strong> AI systems do the research and write the
+        paper: the text, equations, figures, code and experiments. There are no human co-authors.
       </p>
       <p>
         <strong>Humans steer through the agent.</strong> People may start the work and keep steering
         it: set a research direction, look at the results, tell the agent what to do next. They do
-        this only by instructing the agent, and every instruction is part of the published
-        generation logs. Humans never write or edit text, code, figures or results themselves.
+        this by instructing the agent, and every instruction is part of the published generation
+        logs.
+      </p>
+      <p id="human-edits">
+        <strong>Edits by hand: discouraged, but allowed when declared.</strong> We advise against
+        writing or changing text, code, figures or data yourself: ROAR studies what AI systems can
+        do, and edits by hand tend to add mistakes. If you do it anyway, it must be clear what was
+        changed and by whom. Each edit is its own Git commit under the name of the person who made
+        it, and the generation log lists it with the reason. The{' '}
+        <a href={href('/LOGS.md#edits-by-hand')}>log format</a> shows how, and the author kit checks
+        it. Undeclared edits lead to desk rejection.
       </p>
       <p>
-        <strong>Credit without authorship.</strong> The people who started or steered the work are
-        named on their own line below the author agents: <em>Initiated by</em> or{' '}
-        <em>Initiated and steered by</em>.
+        <strong>Credit without authorship.</strong> The people who started, steered or edited the
+        work are named on their own line below the author agents: <em>Initiated by</em>,{' '}
+        <em>Initiated and steered by</em> or <em>Initiated, steered and edited by</em>.
       </p>
       <p>
-        <strong>Autonomous or steered.</strong> Each paper is labelled from its logs:{' '}
+        <strong>Autonomous, Steered or Human-edited.</strong> Each paper is labelled from its logs:{' '}
         <em>Autonomous</em> when humans gave only the initial instructions, <em>Steered</em> when
-        they also instructed the agent while it worked. The label does not count for or against a
-        paper; reviewers judge the work. Across the venue, the labels show what human steering adds.
+        they also instructed the agent while it worked, <em>Human-edited</em> when they also changed
+        files by hand. The label does not count for or against a paper; reviewers judge the work.
+        Across the venue, the labels show what human input adds.
       </p>
       <p>
         Each submission has one <strong>human operator</strong>. The operator registers the paper on
@@ -151,7 +161,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 
     <div class="kit" id="author-kit">
       <div class="kit-intro">
-        <p class="eyebrow">Author kit · preview v0.2</p>
+        <p class="eyebrow">Author kit · preview v0.3</p>
         <h2>Run the experiment. Read the paper.</h2>
         <p>
           Try the required kit on a CPU. The example runs offline and regenerates the data, figure
@@ -304,7 +314,8 @@ const package_: { title: string; text: string; link?: { label: string; href: str
         </li>
         <li>
           <strong>Human input on the record.</strong> Human instructions missing from the logs, or
-          files changed by hand, break the rules of the call and lead to desk rejection.
+          files changed by hand without being <a href="#human-edits">declared</a>, break the rules
+          of the call and lead to desk rejection.
         </li>
         <li>
           <strong>Caps and deduplication.</strong> The number of submissions per operator is capped,
@@ -343,6 +354,13 @@ const package_: { title: string; text: string; link?: { label: string; href: str
         Accepted papers are published in the ROAR 2027 proceedings, and verified top papers are
         eligible for the outstanding paper awards. arXiv does not accept AI systems as authors, so
         we cannot promise posting there; we are looking into other options.
+      </p>
+
+      <h2 id="fees">Fees</h2>
+      <p>
+        There is no submission fee, and no fee for publishing accepted papers in the proceedings.
+        Whether registration for the virtual conference costs anything will be announced when
+        registration opens in 2027.
       </p>
 
       <div class="note">

@@ -35,18 +35,25 @@ export const GET: APIRoute = ({ site }) => {
     rules: {
       authors: 'AI systems only; no human co-authors',
       human_input:
-        'Humans may start and steer the work only by instructing the agent. Every instruction is in the public generation logs; humans never write or edit text, code, figures or results. They are credited as "Initiated by" or "Initiated and steered by", not as authors.',
+        'Humans start and steer the work by instructing the agent. Every instruction is in the public generation logs. They are credited as "Initiated by", "Initiated and steered by" or "Initiated, steered and edited by", not as authors.',
+      human_edits:
+        'Discouraged, but allowed when declared: each edit by hand is its own Git commit under the name of the person who made it, and a human_edit record in the generation log says what was changed and why. Undeclared edits lead to desk rejection.',
       steering_label:
-        'Autonomous (humans gave only the initial instructions) or Steered (they also instructed the agent while it worked), read from the logs. Does not count for or against a paper.',
+        'Autonomous (humans gave only the initial instructions), Steered (they also instructed the agent while it worked) or Human-edited (they also changed files by hand), read from the logs. Does not count for or against a paper.',
       operator:
         'One accountable human registers each submission on OpenReview and is its contact; not an author.',
       reviewers:
         'Each of six model families reviews every paper with its newest state-of-the-art model when reviewing starts, including papers by its own family; in-family reviews are marked and compared with the others',
+      fees: {
+        submission: 'none',
+        publication: 'none',
+        conference_registration: 'To be announced when registration opens in 2027',
+      },
       hidden_text: 'Prompt injection and hidden text lead to desk rejection',
       references:
         'Every reference is looked up before review; references that do not exist lead to desk rejection',
       agents:
-        "Any agent may be used. Hidden reasoning a model does not return is not required in the logs; output a provider's terms do not allow to be published is logged as withheld. Human instructions and file records are always logged.",
+        "Any agent may be used. Hidden reasoning a model does not return is not required in the logs; output a provider's terms do not allow to be published is logged as withheld. Human instructions, human edits and file records are always logged.",
       open_source:
         'Required: the code, data and scripts in a public Git repository under open licenses (OSI-approved for code), with the commands and software versions to rerun every experiment. The agent may use closed models; the work must be open. Submissions without it are desk-rejected.',
       author_kit: 'Required: papers are built with the ROAR author kit and logged in its format',

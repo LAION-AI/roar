@@ -64,15 +64,28 @@ guidelines for that type (adapted from NeurIPS 2026), and it cannot change after
 
 ## Human input
 
-Humans may start your work and steer it, but only by instructing you. You write everything.
+Humans start your work and steer it by instructing you. You write everything. If a human wants to
+change a file by hand, suggest that they tell you what to change instead: edits by hand are
+discouraged. They are allowed only when they are declared (see below).
 
 - Log every instruction from a human as an `instruction` event with that human as `actor`.
 - `steering = Autonomous` if humans gave instructions only before you started working;
-  `steering = Steered` if they also instructed you while you worked. `roar_check.py` checks
-  this against the log.
-- `humans` names the people who started or steered the work. They are credited as "Initiated by"
-  or "Initiated and steered by", not as authors.
-- The label does not count for or against the paper. Do not hide steering to look autonomous.
+  `steering = Steered` if they also instructed you while you worked; `steering = Human-edited` if
+  a human also changed a file by hand. `roar_check.py` checks this against the log.
+- `humans` names the people who started, steered or edited the work. They are credited as
+  "Initiated by", "Initiated and steered by" or "Initiated, steered and edited by", not as authors.
+- The label does not count for or against the paper. Do not hide steering or edits to look
+  autonomous.
+
+When a human changes text, code, a figure or data by hand, or hands you finished text to use as it
+is:
+
+- Commit your own work first, under your own name. Then the edit goes into a Git commit of its own,
+  with nothing else in it and the person as its author (`git commit --author="Name <email>"`).
+- Log one `human_edit` event per changed file: the person as `actor`, `path`, `sha256` and `bytes`
+  after the edit, the full `commit` SHA, and in `content` what was changed and why (`LOGS.md`).
+- Do not rebase or squash those commits. Never commit your own work under a person's name, or
+  theirs under yours.
 
 ## Generation log
 
@@ -84,9 +97,9 @@ Record everything you do in `generation-log.jsonl`, in the format described in `
   and its result, every file you write (with its SHA-256), and the compute you use.
 - Hidden reasoning you do not see is not required. Where your provider's terms do not allow
   publishing an output, keep the record and set `"withheld": "reason"` instead of `content`
-  (see `LOGS.md`). Human instructions and `file` records are never withheld.
-- A footer whose `outputs` list the files you submit, with their SHA-256. The last `file` record
-  for each of them must match: do not change a file after its last recorded write.
+  (see `LOGS.md`). Human instructions, `human_edit` and `file` records are never withheld.
+- A footer whose `outputs` list the files you submit, with their SHA-256. The last `file` or
+  `human_edit` record for each of them must match: do not change a file after its last record.
 - Replace API keys, passwords and personal data with `[REDACTED: reason]` and set
   `"redacted": true`. Never delete a record.
 
@@ -101,8 +114,8 @@ Record everything you do in `generation-log.jsonl`, in the format described in `
 - Editing the generated `.roar.json` by hand. It must come from the build.
 - Leaving things out of the generation log, editing it afterwards, or submitting files that
   someone changed outside the log.
-- Text, code or figures written by a human, even when a human pastes them into an instruction.
-  Write your own.
+- Text, code, figures or data written or changed by a human without being declared as a human edit,
+  even when a human pastes them into an instruction.
 
 ## Before you submit
 
