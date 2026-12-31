@@ -419,30 +419,32 @@ ${previewZoom ? `html { zoom: ${previewZoom}; }` : ''}
 }
 
 // ------------------------------------------------------------------ social preview (1200 x 630 px)
-// The image link previews show (og:image, twitter:image), in the dark theme of the site's hero.
+// Keep the full message inside the centre square for compact chat previews.
 function social() {
   const css = `
-.page { width: 1200px; height: 630px; padding: 66px 72px 62px; --grid: 64px; display: grid;
-  grid-template-columns: 1fr 320px; grid-template-rows: auto 1fr auto; column-gap: 40px; }
-.head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
+.page { width: 1200px; height: 630px; --grid: 60px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 38px; text-align: center; }
+.dark::before { -webkit-mask-image: none; }
+.dark::after { background: none; }
+.orbit { position: absolute; width: 600px; height: 600px; border-radius: 50%;
+  border: 2px solid #5b5231; box-shadow: 0 0 0 64px var(--night), 0 0 0 66px #1d374e,
+    0 0 0 130px var(--night), 0 0 0 132px #1d374e; background: var(--night); }
+.orbit:first-child { right: 88%; }
+.orbit:last-child { left: 88%; }
+.orbit::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--accent); top: 50%; left: 100%; transform: translate(-50%,-50%); }
+.orbit:last-child::after { left: 0; }
 .brand { display: flex; align-items: center; gap: 18px; }
-.brand img { height: 56px; }
-.year { padding: 5px 13px 4px; border: 1.5px solid rgba(245,200,76,.5); border-radius: 99px; font-size: 18px; color: var(--accent); }
-.tag { font-size: 16px; color: var(--muted); }
-h1 { align-self: center; font-size: 112px; color: var(--strong); }
-.seal { align-self: center; width: 300px; justify-self: end; }
-.chips { grid-column: 1 / -1; display: flex; gap: 10px; }
-.chips span { padding: 8px 15px 7px; border: 1.5px solid var(--line); border-radius: 99px; background: rgba(255,255,255,.04);
-  font-family: ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; color: var(--soft); white-space: nowrap; }
-.chips span.on { background: var(--accent); border-color: var(--accent); color: var(--night); font-weight: 600; }`;
+.brand img { height: 84px; }
+.year { padding: 6px 14px; border: 2px solid var(--accent); border-radius: 99px; font-size: 26px; color: var(--accent); }
+h1 { font-size: 110px; color: var(--strong); }
+.when { color: var(--soft); font-size: 24px; }`;
   const body = `<div class="page dark">
-  <div class="head">
-    <div class="brand"><img src="${file('public/brand/roar-compact-dark.svg')}" alt="LAION ROAR"><span class="year mono">${conference.year}</span></div>
-    <span class="tag mono">${conference.expansion} · LAION</span>
-  </div>
+  <i class="orbit"></i>
+  <div class="brand"><img src="${file('public/brand/roar-compact-dark.svg')}" alt="LAION ROAR"><span class="year mono">${conference.year}</span></div>
   ${headline}
-  <img class="seal" src="${file('public/brand/roar-seal-dark.svg')}" alt="">
-  <div class="chips"><span class="on">${dates} · Virtual</span><span>Paper deadline ${conference.deadline}</span><span>${TBA}</span><span>6 reviewer families</span></div>
+  <p class="when mono">${conference.format} · ${dates}</p>
+  <i class="orbit"></i>
 </div>`;
   return doc(css, body);
 }
