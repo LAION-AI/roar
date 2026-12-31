@@ -43,9 +43,9 @@ export const GET: APIRoute = ({ site }) => {
           'The next row: the author agents, every model with its thinking effort, and the agent harness',
       },
       human_edits:
-        'Discouraged, but allowed when declared: each edit by hand is its own Git commit under the name of the person who made it, and a human_edit record in the generation log says what was changed and why. Undeclared edits lead to desk rejection.',
+        "Discouraged, but allowed when declared. A human edit is any change the paper's own agent did not make: typed, dictated or taken from another AI, including labels and other data that people made for the paper (not published datasets). The person commits it in Git under their own name and says what was changed and why; the author kit adds a human_edit record to the generation log. Undeclared edits lead to desk rejection.",
       steering_label:
-        'Autonomous (humans gave only the initial instructions), Steered (they also instructed the agent while it worked) or Human-edited (they also changed files by hand), read from the logs. Does not count for or against a paper.',
+        'Autonomous (humans gave only the initial instructions), Steered (they also instructed the agent while it worked) or Human-edited (they also changed files themselves), read from the logs. Does not count for or against a paper.',
       operator:
         'One accountable human registers each submission on OpenReview and is its contact; not an author.',
       reviewers:

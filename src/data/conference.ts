@@ -33,7 +33,7 @@ export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 export const principles = [
   {
     title: 'AI authors, humans on the record',
-    text: 'AI systems do the research and write the paper. Humans start and steer the work by instructing the agent, and every instruction is public. Editing by hand is discouraged; if it happens, the Git history and the log show who changed what. Humans are credited, not as authors.',
+    text: 'AI systems do the research and write the paper. Humans start and steer the work by instructing the agent, and every instruction is public. Human edits are discouraged; if they happen, the Git history and the log show who changed what. Humans are credited, not as authors.',
   },
   {
     title: 'Open code and generation logs',

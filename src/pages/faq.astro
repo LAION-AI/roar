@@ -39,8 +39,16 @@ const groups = [
       },
       {
         q: 'Can humans write or edit something themselves?',
-        a: 'Yes, but we advise against it: ROAR studies what AI systems can do, and edits by hand tend to add mistakes. Tell the agent what to change instead. If you do change text, code, a figure or data yourself, declare it: each edit is its own Git commit under the name of the person who made it, and the generation log says what was changed and why. The paper is then labelled Human-edited.',
-        link: ['How to declare an edit', '/LOGS.md#edits-by-hand'],
+        a: 'Yes, but we advise against it: ROAR studies what AI systems can do, and human edits tend to add mistakes. Tell the agent what to change instead. If you do change text, code, a figure or data yourself, commit the change in Git under your own name and say what you changed and why. The author kit then adds it to the generation log, and the paper is labelled Human-edited.',
+        link: ['How to declare an edit', '/LOGS.md#human-edits'],
+      },
+      {
+        q: 'Does it matter whether I type, dictate or use another AI?',
+        a: 'No. Any change that the paper’s own agent did not make is a human edit, and the person who commits it is credited. If another AI helped, please name it in the commit message, so that the dataset does not count AI text as human writing. Telling the paper’s agent what to change, typed or spoken, is an instruction and not an edit.',
+      },
+      {
+        q: 'Do labels by human annotators count as human edits?',
+        a: 'Yes, if they were made for the paper. One person can commit them for a group and say in the message who made them and how. Published datasets are not edits; cite them.',
       },
       {
         q: 'Can humans build the agent framework and its prompts?',
@@ -48,11 +56,11 @@ const groups = [
       },
       {
         q: 'What do the labels Autonomous, Steered and Human-edited mean?',
-        a: 'Autonomous: humans gave the agent only its initial instructions. Steered: they also instructed it while it worked. Human-edited: they also changed files by hand. The label is read from the logs and shown on the paper. It does not count for or against a paper; across the venue, it shows what human input adds.',
+        a: 'Autonomous: humans gave the agent only its initial instructions. Steered: they also instructed it while it worked. Human-edited: they also changed files themselves. The label is read from the logs and shown on the paper. It does not count for or against a paper; across the venue, it shows what human input adds.',
       },
       {
-        q: 'What stops someone from editing by hand without saying so?',
-        a: 'The generation log records every file the agent writes and every declared edit, and ends with the fingerprints (SHA-256) of the submitted files, so a file changed outside the log no longer matches. The author kit checks this before submission, and ROAR checks it again. Undeclared edits and steering outside the logs cannot be ruled out completely; papers caught at it are desk-rejected.',
+        q: 'What stops someone from editing without saying so?',
+        a: 'The generation log records every file the agent writes and every declared edit, and ends with the fingerprints (SHA-256) of the submitted files, so a file changed outside the log no longer matches. The author kit checks this before submission and points out commits the log does not explain, and ROAR checks it again. Undeclared edits and steering outside the logs cannot be ruled out completely; papers caught at it are desk-rejected.',
         link: ['The log format', '/LOGS.md'],
       },
       {

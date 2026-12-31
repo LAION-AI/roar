@@ -1,7 +1,9 @@
 """Regression tests for the kit. First run make -C author-kit verify."""
 import csv
+import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,11 +34,12 @@ class KitTest(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["errors"] == 0, passed)
         return result.stdout
 
-    def git(self, *args):
+    def git(self, *args, at=None):
+        env = {**os.environ, "GIT_COMMITTER_DATE": at, "GIT_AUTHOR_DATE": at} if at else None
         return subprocess.check_output(["git", "-c", "user.name=ROAR test",
                                         "-c", "user.email=kit@example.org",
                                         "-c", "commit.gpgSign=false", *args],
-                                       cwd=self.root, text=True).strip()
+                                       cwd=self.root, text=True, env=env).strip()
 
     def test_example_regenerates_every_file(self):
         self.check("--strict", passed=True)
@@ -215,7 +218,7 @@ class KitTest(unittest.TestCase):
         paper = self.root / "paper.tex"
         paper.write_text(paper.read_text().replace("= Steered", "= Human-edited"))
         self.assertIn("Human-edited", paper.read_text())
-        self.git("commit", "-qam", "Edited by hand", "--author", "Test User <user@example.org>")
+        self.git("commit", "-qam", "Reworded one sentence", "--author", "Test User <user@example.org>")
         edit = self.log_edit("paper.tex", self.git("rev-parse", "HEAD"))
         self.git("commit", "-qam", "Log the edit")
         self.make_submission()
@@ -288,7 +291,7 @@ class KitTest(unittest.TestCase):
 
     def test_undeclared_edit_is_an_error(self):
         path = self.root / "paper.tex"
-        path.write_text(path.read_text() + "% changed by hand\n")
+        path.write_text(path.read_text() + "% changed by a person\n")
         self.assertIn("differ from the log", self.check())
 
     def test_human_edit_commits_must_match_the_log(self):
@@ -317,15 +320,132 @@ class KitTest(unittest.TestCase):
             roar_check.check_human_edits(report, study, list(edits))
             return json.dumps(report.items) if report.count(roar_check.FAIL) else ""
 
-        one = commit("Test User", a="by hand")
-        self.assertEqual(problems(edit(one, "by hand")), "")
-        self.assertIn("commit's author is Test User", problems(edit(one, "by hand", actor="TestAgent")))
+        one = commit("Test User", a="by a person")
+        self.assertEqual(problems(edit(one, "by a person")), "")
+        self.assertIn("commit's author is Test User", problems(edit(one, "by a person", actor="TestAgent")))
         self.assertIn("does not match the log", problems(edit(one, "something else")))
-        self.assertIn("does not change b.txt", problems(edit(one, "by hand"), edit(one, "agent", name="b.txt")))
-        self.assertIn("not in the history", problems(edit("a" * 40, "by hand")))
+        self.assertIn("does not change b.txt", problems(edit(one, "by a person"), edit(one, "agent", name="b.txt")))
+        self.assertIn("not in the history", problems(edit("a" * 40, "by a person")))
         two = commit("Test User", a="again", b="more")
-        self.assertIn("files the log does not list: sub/b.txt", problems(edit(two, "again")))
-        self.assertEqual(problems(edit(one, "by hand"), edit(two, "again"), edit(two, "more", name="b.txt")), "")
+        self.assertIn("files the log does not explain: b.txt", problems(edit(two, "again")))
+        self.assertEqual(problems(edit(one, "by a person"), edit(two, "again"), edit(two, "more", name="b.txt")), "")
+
+    def log_commit(self, *commits, passed=True):
+        result = subprocess.run([sys.executable, "roar_check.py", "--log-edit", *commits],
+                                cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0 if passed else 1, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def records(self):
+        return [json.loads(line) for line in (self.root / "generation-log.jsonl").read_text().splitlines()]
+
+    def person(self, message, name="Test User", at="2027-05-20T10:00:00Z", **files):
+        """A person changes files and commits them."""
+        for path, content in files.items():
+            (self.root / path.replace("__", "/").replace("_dot_", ".")).write_text(content)
+        self.git("add", ".")
+        self.git("commit", "-qm", message, "--author", f"{name} <user@example.org>", at=at)
+        return self.git("rev-parse", "HEAD")
+
+    def test_log_edit_writes_the_records_from_the_commit(self):
+        self.prepare_submission()
+        before = self.records()
+        paper = (self.root / "paper.tex").read_text().replace("= Steered", "= Human-edited")
+        sha = self.person("Label ten trials\n\nBy three teachers; wording with Example-LM 1.0",
+                          paper_dot_tex=paper, data__labels_dot_csv="id,label\n1,\u00fc\u2028\n")
+        self.assertIn("Added to generation-log.jsonl", self.log_commit())
+        after = self.records()
+        edits = [ev for ev in after if ev["type"] == "human_edit"]
+        self.assertEqual([ev["path"] for ev in edits], ["data/labels.csv", "paper.tex"])
+        for ev in edits:
+            path = self.root / ev["path"]
+            self.assertEqual((ev["actor"], ev["commit"], ev["sha256"], ev["bytes"], ev["t"]),
+                             ("Test User", sha, rp.sha256(path), path.stat().st_size, "2027-05-20T10:00:00Z"))
+            self.assertIn("By three teachers; wording with Example-LM 1.0", ev["content"])
+        self.assertEqual([ev for ev in after if ev not in edits][:-1], before[:-1])
+        self.assertEqual(after[-1]["finished"], "2027-05-20T10:00:00Z")
+        text = (self.root / "generation-log.jsonl").read_text()
+        self.assertIn("Nothing to add", self.log_commit(sha))
+        self.assertEqual((self.root / "generation-log.jsonl").read_text(), text)
+        self.git("commit", "-qam", "Log the edit")
+        self.make_submission()
+        report = self.check("--submission", "--strict", passed=True)
+        self.assertIn("1 commit(s) with human edits match the log", report)
+        self.assertIn(f"data/labels.csv: Test User, commit {sha[:12]}: Label ten trials By three", report)
+
+    def test_log_edit_puts_an_edit_before_later_work_of_the_agent(self):
+        self.prepare_submission()
+        final = (self.root / "paper.tex").read_text()
+        sha = self.person("Shorter title", at="2027-05-20T08:02:30Z", paper_dot_tex=final + "% person\n")
+        (self.root / "paper.tex").write_text(final)  # the agent's version, logged later
+        digest = self.records()[-1]["outputs"][0]["sha256"]
+        self.log_commit(sha[:9])
+        events = self.records()
+        self.assertEqual([ev["seq"] for ev in events[1:-1]], list(range(1, len(events) - 1)))
+        self.assertEqual([ev["t"] for ev in events[1:-1]], sorted(ev["t"] for ev in events[1:-1]))
+        place = next(i for i, ev in enumerate(events) if ev["type"] == "human_edit")
+        self.assertTrue(any(ev.get("path") == "paper.tex" for ev in events[place + 1:-1]))
+        self.assertEqual(events[-1]["outputs"][0]["sha256"], digest)
+        self.assertNotIn("differ from the log", self.check())
+
+    def test_log_edit_before_the_log_starts_and_in_a_gzipped_log(self):
+        self.prepare_submission()
+        log = self.root / "generation-log.jsonl"
+        sha = self.person("Labels made before the agent started", at="2027-05-01T10:00:00Z", labels_dot_csv="a")
+        with gzip.open(self.root / "generation-log.jsonl.gz", "wt", encoding="utf-8") as f:
+            f.write(log.read_text())
+        log.unlink()
+        self.log_commit(sha)
+        with gzip.open(self.root / "generation-log.jsonl.gz", "rt", encoding="utf-8") as f:
+            header, first = (json.loads(next(f)) for _ in range(2))
+        self.assertEqual((first["type"], first["seq"], first["t"]), ("human_edit", 1, header["started"]))
+
+    def test_log_edit_only_takes_what_the_agent_did_not_write(self):
+        self.prepare_submission()
+        log = self.root / "generation-log.jsonl"
+        original = log.read_text()
+        # Many agents commit under the operator's name: the log shows that the agent wrote the files.
+        self.git("commit", "-q", "--amend", "--no-edit", "--reset-author", at="2027-05-20T10:00:00Z")
+        self.git("rm", "-q", "--cached", "experiment.py")
+        self.git("commit", "-qm", "Remove a file")
+        self.git("add", "experiment.py")
+        self.git("commit", "-qm", "Add it again", at="2027-05-20T10:00:00Z")
+        self.assertIn("Nothing to add", self.log_commit())
+        # The log and build products are nobody's edit.
+        (self.root / ".gitignore").unlink()
+        log.write_text(original + "\n")
+        self.git("add", "generation-log.jsonl", "paper-human.pdf", "paper-agent.roar.json")
+        self.git("commit", "-qm", "Build")
+        self.assertIn("Nothing to add", self.log_commit())
+        self.assertIn("is by TestAgent, an AI author",
+                      (self.person("Agent's work", name="TestAgent", a_dot_txt="a"), self.log_commit(passed=False))[1])
+        self.assertIn("Git:", self.log_commit("0" * 40, passed=False))
+        self.assertEqual(log.read_text(), original + "\n")
+        log.write_text(original.rstrip("\n").rsplit("\n", 1)[0] + "\n")  # the agent is still at work
+        self.assertIn("once the agent has finished", self.log_commit(passed=False))
+        log.write_text(original + "\n")
+        self.assertEqual(log.read_text(), original + "\n")
+
+    def test_commits_the_log_does_not_explain_are_pointed_out(self):
+        self.prepare_submission()
+        sha = self.person("Add labels", name="Ada Teacher", labels_dot_csv="a")
+        self.person("Notes", name="TestAgent", notes_dot_txt="agent")
+        self.person("Helper\n\nCo-Authored-By: Test-LM 1.0 <x@example.org>", helper_dot_txt="agent")
+        self.person("Kit", README_dot_md="changed", LICENSE="CC BY 4.0")
+        self.person("Before the log", at="2027-05-01T00:00:00Z", old_dot_txt="old")
+        self.make_submission()
+        warned = [i for i in json.loads(self.check("--submission", passed=True))["checks"]
+                  if i["status"] == "warn"]
+        self.assertEqual([i["details"] for i in warned], [[f"{sha[:12]} by Ada Teacher: labels.csv"]])
+
+    def test_unusual_line_ends_in_strings_are_not_new_records(self):
+        log = self.root / "generation-log.jsonl"
+        lines = log.read_text().split("\n")
+        event = json.loads(lines[1])
+        event["content"] += " \u2028 \x85 end"
+        lines[1] = json.dumps(event, ensure_ascii=False)
+        log.write_text("\n".join(lines))
+        self.check(passed=True)
 
     def test_git_export_must_include_exact_checked_files(self):
         self.git("init", "-q")

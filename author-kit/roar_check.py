@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""roar check: is this LAION ROAR 2027 submission ready? (preview v0.4)
+"""roar check: is this LAION ROAR 2027 submission ready? (preview v0.5)
 
 Checks the build of both editions, the claims manifest, the LaTeX source for hidden text, the
 references, generation log, reproduction plan, run reports and pinned source archive.
@@ -10,12 +10,14 @@ Exit code 0 means no errors. Uses only the Python standard library (3.8 or newer
     python3 roar_check.py --paper mypaper --log logs/run.jsonl
     python3 roar_check.py --online              # also look references up on arXiv / Crossref
     python3 roar_check.py --json                # machine-readable report for agents
+    python3 roar_check.py --log-edit [COMMIT]   # log a person's commit (default: the latest one)
 """
 
 import argparse
 import gzip
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -23,12 +25,12 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import roar_reproduce as repro
 
-VERSION = "0.4"
+VERSION = "0.5"
 OK, WARN, FAIL = "ok", "warn", "fail"
 
 
@@ -511,7 +513,7 @@ def read_log(r, path):
     with opener(path, "rt", encoding="utf-8") as f:
         raw = f.read()
     records, bad = [], []
-    for n, line in enumerate(raw.splitlines(), 1):
+    for n, line in enumerate(raw.split("\n"), 1):  # not splitlines(): U+2028 may stand in a string
         if not line.strip():
             continue
         try:
@@ -530,13 +532,18 @@ def read_log(r, path):
     return raw, records
 
 
-def check_log(r, d, paper, log_arg, manifest):
-    r.start("Generation log")
+def find_log(d, log_arg):
     path = Path(log_arg)
     if not path.is_absolute():
         path = d / path
     if not path.exists() and path.with_name(path.name + ".gz").exists():
         path = path.with_name(path.name + ".gz")
+    return path
+
+
+def check_log(r, d, paper, log_arg, manifest):
+    r.start("Generation log")
+    path = find_log(d, log_arg)
     if not path.exists():
         r.fail(f"{path.name} not found: every submission needs its complete generation log (LOGS.md)")
         return
@@ -672,8 +679,8 @@ def check_log(r, d, paper, log_arg, manifest):
             r.fail(f"The paper says steering = {declared}, but the log has human edits;"
                    " set steering = Human-edited", [summary])
         elif manifest and declared.lower() == "human-edited" and not edits:
-            r.fail("The paper says steering = Human-edited, but the log has no human_edit records;"
-                   " list every edit (LOGS.md)", [summary])
+            r.fail("The paper says steering = Human-edited, but the log has no human edits;"
+                   " add the person's commits with make log-edit (LOGS.md)", [summary])
         elif manifest and declared.lower() == "autonomous" and during:
             r.fail("The paper says steering = Autonomous, but humans instructed the agent while it"
                    " worked; set steering = Steered", [summary])
@@ -683,9 +690,9 @@ def check_log(r, d, paper, log_arg, manifest):
         else:
             r.ok(f"Human input: {measured}", [summary])
     if edits:
-        r.ok("Files changed by hand, as declared in the log",
+        r.ok("Human edits, as declared in the log",
              [f"{ev.get('path')}: {ev.get('actor')}, commit {str(ev.get('commit'))[:12]}:"
-              f" {ev.get('content')}" for ev in edits])
+              f" {' '.join(str(ev.get('content')).split())}" for ev in edits])
         named = str((manifest or {}).get("humans", "")).lower()
         unnamed = sorted({str(ev.get("actor")) for ev in edits
                           if str(ev.get("actor")).strip().lower() not in named})
@@ -733,12 +740,14 @@ def check_log(r, d, paper, log_arg, manifest):
             outside.append(f"{name}: the log never records it being written")
         elif written[name] != digest:
             outside.append(f"{name}: changed after the last recorded write")
+    hint = "If a person changed them: commit that under their name, then run make log-edit (LOGS.md)"
     if differ:
-        r.fail("The files here differ from the log's footer (the log or the files are out of date)", differ)
+        r.fail("The files here differ from the log's footer (the log or the files are out of date)",
+               [*differ, hint])
     elif matched and not unseen:
         r.ok("Submitted file hashes match the log footer", matched)
     if outside:
-        r.fail("Submitted files changed outside the log (edited by hand? Declare it, see LOGS.md)", outside)
+        r.fail("Submitted files changed outside the log", [*outside, hint])
     if unseen:
         r.fail("Files listed in the footer are missing", unseen)
 
@@ -759,16 +768,146 @@ def check_log(r, d, paper, log_arg, manifest):
                           if str(m["effort"]).strip().lower() not in named})
         if efforts:
             r.fail("Name the thinking effort of every model in \\roarset{models}, as in the log", efforts)
+    return set(matched), log_files(d, path, events), edits, records
+
+
+def log_files(d, path, events):
+    """The log and the files it refers to."""
     files = {path.relative_to(d).as_posix()}
     for ev in events:
         if isinstance(ev.get("content_ref"), dict):
             files.add((path.parent / ev["content_ref"]["path"]).relative_to(d).as_posix())
-    return set(matched), files, edits
+    return files
 
 
-def check_human_edits(r, root, edits):
-    """Each human edit is a commit of its own, by the person the log names, and nothing else."""
+# ------------------------------------------------------------------ human edits
+# Any change that the paper's own agent did not make is a human edit. The person commits it under
+# their name, --log-edit copies it into the log, and the check compares the log with Git.
+KIT_FILES = {".gitignore", ".gitattributes", "AGENTS.md", "DEPENDS.txt", "LICENSE", "LOGS.md", "Makefile",
+             "README.md", "REPRODUCE.md", "RUBRIC.md", "agent-text.sh", "build.sh",
+             "roar-log.schema.json", "roar2027.cls", "roar_check.py", "roar_reproduce.py"}
+
+
+def commit_info(root, commit):
+    """Author, time (UTC) and message of a commit."""
+    author, when, message = repro.git(root, "show", "-s", "--format=%an%x00%ct%x00%B", commit).split("\0", 2)
+    return author.strip(), datetime.fromtimestamp(int(when), timezone.utc).replace(tzinfo=None), message.strip()
+
+
+def commit_files(root, commit, paper, skip=()):
+    """What a commit wrote in the paper's folder: {path: bytes}. Leaves out deleted files, the log
+    (skip) and what the build makes."""
     prefix = repro.git(root, "rev-parse", "--show-prefix")
+    changed = repro.git(root, "diff-tree", "--no-commit-id", "--name-only", "--no-renames",
+                        "--diff-filter=d", "--root", "-r", "-z", commit)
+    built = (".roar/", f"{paper}-human.", f"{paper}-agent.", f"{paper}-review.")
+    files = {}
+    for full in sorted(filter(None, changed.split("\0"))):
+        name = full[len(prefix):]
+        if full.startswith(prefix) and name not in skip and not name.startswith(built):
+            files[name] = subprocess.run(["git", "-C", str(root), "show", f"{commit}:{full}"], check=True,
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+    return files
+
+
+def written_files(events):
+    """Every version of a file that the log explains, as (path, sha256)."""
+    return {(ev.get("path"), ev.get("sha256")) for ev in events if ev.get("type") in ("file", "human_edit")}
+
+
+def ai_names(records, manifest=None):
+    """Names an agent may commit under: the agents in the log, the framework, the models and the
+    author agents."""
+    header = records[0]
+    framework, operator = header.get("framework"), header.get("operator")
+    names = [framework.get("name") if isinstance(framework, dict) else framework]
+    names += [m.get("family") for m in header.get("models") or [] if isinstance(m, dict)]
+    names += [ev.get("actor") for ev in records[1:] if ev.get("type") in ("file", "tool_call")
+              or ev.get("type") == "message" and ev.get("role") == "assistant"]
+    names += re.split(r",|\band\b", str((manifest or {}).get("author_agents") or ""))
+    names = {str(name).strip().lower() for name in names if str(name or "").strip()}
+    return names - {str(operator.get("name") if isinstance(operator, dict) else operator).strip().lower()}
+
+
+def log_edits(d, paper, log_arg, commits):
+    """Add a human_edit record to the log for every file a person changed in these commits."""
+    path = find_log(d, log_arg)
+    if not path.exists():
+        raise ValueError(f"{path.name} not found")
+    report = Report()
+    raw, records = read_log(report, path)
+    if records is None:
+        raise ValueError("; ".join(str(x) for i in report.items for x in [i["message"], *i["details"]]))
+    if records[0].get("type") != "header" or records[-1].get("type") != "footer":
+        raise ValueError(f"{path.name} has no header or no footer yet; run this once the agent has"
+                         " finished the log")
+    lines = [line for line in raw.split("\n") if line.strip()]
+    header, events, footer = records[0], list(zip(records[1:-1], lines[1:-1])), records[-1]
+    skip, agents = log_files(d, path, records), ai_names(records)
+    separators = (", ", ": ") if '": ' in lines[0] else (",", ":")  # write it as the log is written
+
+    added, people = [], []
+    for commit in commits or ["HEAD"]:
+        sha = repro.git(d, "rev-parse", "--verify", f"{commit}^{{commit}}")
+        if " " in repro.git(d, "show", "-s", "--format=%P", sha):
+            raise ValueError(f"{sha[:12]} is a merge; name the commits with the person's own changes")
+        author, when, message = commit_info(d, sha)
+        if author.lower() in agents:
+            raise ValueError(f"{sha[:12]} is by {author}, an AI author of the paper. Log its files as"
+                             " 'file' records; if a person made the change, the commit needs their name")
+        if not message:
+            raise ValueError(f"{sha[:12]} has no message; it must say what was changed and why")
+        # The record goes where the edit happened: after everything logged up to that second.
+        at = 0
+        while at < len(events) and parse_time(events[at][0].get("t"))[0] <= when:
+            at += 1
+        before = events[at - 1][0]["t"] if at else header["started"]
+        t = before if (when, 0.0) < parse_time(before) else when.strftime("%Y-%m-%dT%H:%M:%SZ")
+        for name, content in commit_files(d, sha, paper, skip).items():
+            digest = hashlib.sha256(content).hexdigest()
+            last = next((ev for ev, _ in reversed(events[:at]) if ev.get("path") == name
+                         and ev.get("type") in ("file", "human_edit")), None)
+            if any(ev.get("commit") == sha and ev.get("path") == name for ev, _ in events):
+                continue  # logged already
+            if last and last.get("sha256") == digest:
+                continue  # the agent wrote exactly this, whoever committed it
+            edit = {"seq": 0, "t": t, "type": "human_edit", "actor": author, "path": name,
+                    "sha256": digest, "bytes": len(content), "commit": sha, "content": message}
+            events.insert(at, (edit, None))
+            at += 1
+            added.append(edit)
+            if author not in people:
+                people.append(author)
+            later = any(ev.get("path") == name and ev.get("type") in ("file", "human_edit")
+                        for ev, _ in events[at:])
+            for out in footer.get("outputs") or []:
+                if out.get("path") == name and not later:
+                    out["sha256"] = digest
+    if not added:
+        print(f"Nothing to add: {path.name} already explains every file in"
+              f" {'this commit' if len(commits) < 2 else 'these commits'}.")
+        return
+    if parse_time(footer.get("finished")) < parse_time(events[-1][0]["t"]):
+        footer["finished"] = events[-1][0]["t"]
+    out = [lines[0]]
+    for seq, (ev, line) in enumerate(events, 1):
+        if ev.get("seq") != seq:
+            ev["seq"], line = seq, None
+        out.append(line or json.dumps(ev, ensure_ascii=False, separators=separators))
+    out.append(json.dumps(footer, ensure_ascii=False, separators=separators))
+    part = path.with_name(path.name + ".part")
+    with (gzip.open if path.suffix == ".gz" else open)(part, "wt", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(part, path)
+    print(f"Added to {path.name}:")
+    for ev in added:
+        print(f"  {ev['path']}: {ev['actor']}, commit {ev['commit'][:12]}: {ev['content'].splitlines()[0]}")
+    print(f"Check in {paper}.tex: steering = Human-edited, and humans (or operator) names"
+          f" {', '.join(people)}.\nThen commit the log.")
+
+
+def check_human_edits(r, root, edits, paper="paper", skip=(), written=()):
+    """Each human edit in the log is in a commit by the person the log names, with the same bytes."""
     commits, problems = {}, []
     for ev in edits:
         commits.setdefault(ev["commit"], []).append(ev)
@@ -779,30 +918,55 @@ def check_human_edits(r, root, edits):
         except subprocess.CalledProcessError:
             problems.append(f"{short}: not in the history of this commit (rebased, squashed or a shallow clone?)")
             continue
-        author = repro.git(root, "show", "-s", "--format=%an", commit)
+        author = commit_info(root, commit)[0]
         for name in sorted({str(ev["actor"]).strip() for ev in events}):
             if name.lower() != author.lower():
                 problems.append(f"{short}: the log says {name}, the commit's author is {author}")
-        changed = repro.git(root, "diff-tree", "--no-commit-id", "--name-only", "--no-renames",
-                            "--root", "-r", "-z", commit)
-        changed = {name for name in changed.split("\0") if name}
+        files = {name: hashlib.sha256(content).hexdigest()
+                 for name, content in commit_files(root, commit, paper, skip).items()}
         for ev in events:
-            name = prefix + ev["path"]
-            if name not in changed:
+            if ev["path"] not in files:
                 problems.append(f"{short}: does not change {ev['path']}")
-                continue
-            shown = subprocess.run(["git", "-C", str(root), "show", f"{commit}:{name}"],
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if shown.returncode or hashlib.sha256(shown.stdout).hexdigest() != ev["sha256"]:
+            elif files[ev["path"]] != ev["sha256"]:
                 problems.append(f"{short}: {ev['path']} in the commit does not match the log's sha256")
-        extra = changed - {prefix + ev["path"] for ev in events}
+        listed = {ev["path"] for ev in events}
+        extra = [name for name, digest in files.items() if name not in listed and (name, digest) not in written]
         if extra:
-            problems.append(f"{short}: also changes files the log does not list: {', '.join(sorted(extra))}")
+            problems.append(f"{short}: also changes files the log does not explain: {', '.join(extra)}")
     if problems:
-        r.fail("Every human edit must be its own Git commit under the name of the person who made it",
-               problems)
+        r.fail("The human edits in the log do not match their Git commits (make log-edit writes the"
+               " records for you)", problems)
     else:
         r.ok(f"{len(commits)} commit(s) with human edits match the log")
+
+
+def check_commits(r, root, paper, skip, records, manifest):
+    """Point out commits since the log started with files that neither the agent nor a person logged."""
+    started = parse_time(records[0].get("started"))[0]
+    written, names = written_files(records), ai_names(records, manifest)
+    words = [set(re.findall(r"\w+", name)) for name in names]
+    people = {str(name).strip().lower() for name in
+              [*str(manifest.get("humans") or "").split(","), manifest.get("operator")]}
+
+    def is_ai(name):
+        name = name.strip().lower()
+        mine = set(re.findall(r"\w+", name))
+        return name not in people and bool(mine) and any(w and (w <= mine or mine <= w) for w in words)
+
+    found = []
+    for commit in repro.git(root, "log", "--no-merges", "--format=%H", "--", ".").split():
+        author, when, message = commit_info(root, commit)
+        helpers = re.findall(r"^co-authored-by:\s*([^<\n]+)", message, re.I | re.M)
+        if when < started or is_ai(author) or any(map(is_ai, helpers)):
+            continue
+        files = [name for name, content in commit_files(root, commit, paper, skip).items()
+                 if name not in KIT_FILES and (name, hashlib.sha256(content).hexdigest()) not in written]
+        if files:
+            more = f" and {len(files) - 5} more" if len(files) > 5 else ""
+            found.append(f"{commit[:12]} by {author}: {', '.join(files[:5])}{more}")
+    if found:
+        r.warn("The log does not say who wrote these files. If a person did, log it: make log-edit"
+               ' COMMIT="..."; if the agent did, its file record is missing', found)
 
 
 def check_reproduction(r, root, manifest, logged, args):
@@ -812,7 +976,7 @@ def check_reproduction(r, root, manifest, logged, args):
     if len(set(labels)) != len(labels) or set(labels) != set(plan["claims"]):
         r.fail("Every claim label must occur exactly once in the paper and reproduce.json",
                sorted(set(labels) ^ set(plan["claims"])))
-    files, log_files, edits = logged
+    files, own, edits, records = logged
     required = repro.sources(plan) | {"data/" + name for name in plan.get("outputs", [])}
     required.update(p.name for p in root.glob("*.bib"))
     for figure in manifest.get("figures", []):
@@ -845,12 +1009,14 @@ def check_reproduction(r, root, manifest, logged, args):
     if example and not args.submission and not args.pin and not (root / ".roar/submission.json").exists():
         r.ok("Unpinned template example only. Real submissions require make submission.")
     elif not r.count(FAIL):
-        required = files | log_files | {"Makefile", "agent-text.sh", "roar2027.cls",
+        required = files | own | {"Makefile", "agent-text.sh", "roar2027.cls",
                                         "roar_check.py", "roar_reproduce.py"}
         if edits:
-            check_human_edits(r, root, edits)
+            check_human_edits(r, root, edits, args.paper, own, written_files(records))
             if r.count(FAIL):
                 return None
+        if not example:
+            check_commits(r, root, args.paper, own, records, manifest)
         commit = repro.check_pin(root, manifest["repository"], required, args.pin)
         r.ok("Submission snapshot matches the clean Git commit", [commit, ".roar/submission.json"])
         return commit
@@ -870,10 +1036,19 @@ def main():
     ap.add_argument("--strict", action="store_true", help="fail on warnings too")
     ap.add_argument("--pin", action="store_true", help="create the Git archive and submission record")
     ap.add_argument("--submission", action="store_true", help="reject example papers and require a Git pin")
+    ap.add_argument("--log-edit", nargs="*", metavar="COMMIT",
+                    help="add a person's commits to the log as human edits (default: the latest commit)")
     ap.add_argument("--version", action="version", version=f"roar check {VERSION}")
     args = ap.parse_args()
 
     d = Path(args.dir).resolve()
+    if args.log_edit is not None:
+        try:
+            return log_edits(d, args.paper, args.log, args.log_edit)
+        except subprocess.CalledProcessError as exc:
+            sys.exit(f"Git: {(exc.stderr or b'').decode(errors='replace').strip() or exc}")
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            sys.exit(f"The log was not changed: {exc}")
     r = Report()
     commit = None
     try:

@@ -67,13 +67,13 @@ guidelines for that type (adapted from NeurIPS 2026), and it cannot change after
 ## Human input
 
 Humans start your work and steer it by instructing you. You write everything. If a human wants to
-change a file by hand, suggest that they tell you what to change instead: edits by hand are
+change a file themselves, suggest that they tell you what to change instead: human edits are
 discouraged. They are allowed only when they are declared (see below).
 
 - Log every instruction from a human as an `instruction` event with that human as `actor`.
 - `steering = Autonomous` if humans gave instructions only before you started working;
   `steering = Steered` if they also instructed you while you worked; `steering = Human-edited` if
-  a human also changed a file by hand. `roar_check.py` checks this against the log.
+  a human also changed a file. `roar_check.py` checks this against the log.
 - The people stand in one row under the title, not as authors: "Human initiators" (Autonomous),
   "Human orchestrators" (Steered) or "Human orchestrators and editors" (Human-edited). `humans`
   lists everyone who started, steered or edited the work, separated by commas, in the order they
@@ -84,13 +84,16 @@ discouraged. They are allowed only when they are declared (see below).
 - The label does not count for or against the paper. Do not hide steering or edits to look
   autonomous.
 
-When a human changes text, code, a figure or data by hand, or hands you finished text to use as it
-is:
+A human edit is any change to the text, code, figures or data that you did not make: typed, dictated,
+or taken from another AI. Finished text a human hands you to use as it is counts too, and so do
+labels or other data that people made for this paper. When there is one:
 
-- Commit your own work first, under your own name. Then the edit goes into a Git commit of its own,
-  with nothing else in it and the person as its author (`git commit --author="Name <email>"`).
-- Log one `human_edit` event per changed file: the person as `actor`, `path`, `sha256` and `bytes`
-  after the edit, the full `commit` SHA, and in `content` what was changed and why (`LOGS.md`).
+- Commit your own work first, under your own name. Then the person commits the edit under theirs, or
+  you do it for them (`git commit --author="Name <email>"`). The message says what was changed and
+  why. If another AI helped with the edit, ask which one and name it there.
+- When you have finished the log, run `make log-edit COMMIT="<sha> <sha>"` with those commits. It
+  writes the `human_edit` records for you (`LOGS.md`). `make check` points out commits with files
+  the log does not explain.
 - Do not rebase or squash those commits. Never commit your own work under a person's name, or
   theirs under yours.
 

@@ -29,7 +29,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
   },
   {
     title: 'Operator declaration',
-    text: 'The accountable human confirms that every human instruction is in the logs, and that every edit by hand to the text, code, figures or data is declared: as its own Git commit and in the logs.',
+    text: 'The accountable human confirms that every human instruction is in the logs, and that every human edit to the text, code, figures or data is declared: committed under the name of the person who made it, and listed in the logs.',
   },
 ];
 ---
@@ -104,13 +104,19 @@ const package_: { title: string; text: string; link?: { label: string; href: str
         logs.
       </p>
       <p id="human-edits">
-        <strong>Edits by hand: discouraged, but allowed when declared.</strong> We advise against
-        writing or changing text, code, figures or data yourself: ROAR studies what AI systems can
-        do, and edits by hand tend to add mistakes. If you do it anyway, it must be clear what was
-        changed and by whom. Each edit is its own Git commit under the name of the person who made
-        it, and the generation log lists it with the reason. The{' '}
-        <a href={href('/LOGS.md#edits-by-hand')}>log format</a> shows how, and the author kit checks
-        it. Undeclared edits lead to desk rejection.
+        <strong>Human edits: discouraged, but allowed when declared.</strong> A human edit is any
+        change to the text, code, figures or data that the paper’s own agent did not make, whether
+        it was typed, dictated or taken from another AI. We advise against it: ROAR studies what AI
+        systems can do, and human edits tend to add mistakes. If you make one anyway, commit it in
+        Git under your own name and say in the message what you changed and why. If another AI
+        helped, name it there. The author kit then adds the edit to the{' '}
+        <a href={href('/LOGS.md#human-edits')}>generation log</a>. Undeclared edits lead to desk
+        rejection.
+      </p>
+      <p>
+        <strong>Data made by people.</strong> Labels, ratings or translations that people made for
+        the paper are human edits too. One person can commit them for a group and say who made them.
+        Published datasets are not edits: cite them.
       </p>
       <p>
         <strong>People first, but not as authors.</strong> The people who started, steered or edited
@@ -124,7 +130,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
         <strong>Autonomous, Steered or Human-edited.</strong> Each paper is labelled from its logs:{' '}
         <em>Autonomous</em> when humans gave only the initial instructions, <em>Steered</em> when
         they also instructed the agent while it worked, <em>Human-edited</em> when they also changed
-        files by hand. The label does not count for or against a paper; reviewers judge the work.
+        files themselves. The label does not count for or against a paper; reviewers judge the work.
         Across the venue, the labels show what human input adds.
       </p>
       <p>
@@ -165,7 +171,7 @@ const package_: { title: string; text: string; link?: { label: string; href: str
 
     <div class="kit" id="author-kit">
       <div class="kit-intro">
-        <p class="eyebrow">Author kit · preview v0.4</p>
+        <p class="eyebrow">Author kit · preview v0.5</p>
         <h2>Run the experiment. Read the paper.</h2>
         <p>
           Try the required kit on a CPU. The example runs offline and regenerates the data, figure
@@ -318,8 +324,8 @@ const package_: { title: string; text: string; link?: { label: string; href: str
         </li>
         <li>
           <strong>Human input on the record.</strong> Human instructions missing from the logs, or
-          files changed by hand without being <a href="#human-edits">declared</a>, break the rules
-          of the call and lead to desk rejection.
+          human edits that are not <a href="#human-edits">declared</a>, break the rules of the call
+          and lead to desk rejection.
         </li>
         <li>
           <strong>Caps and deduplication.</strong> The number of submissions per operator is capped,

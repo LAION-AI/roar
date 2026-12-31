@@ -102,12 +102,12 @@
 %   Use-Inspired, Concept & Feasibility, Negative Results, Evaluations & Datasets, Position.
 %   Reviewers judge the paper by the guidelines for its type; it cannot change after submission.
 % Humans start and steer the work by instructing the agent; every instruction is in the generation
-% log. Edits by hand are discouraged, but allowed when declared: each is a Git commit of its own
-% under the person's name and a human_edit record in the log (LOGS.md).
+% log. Human edits are discouraged, but allowed when declared: the person commits the change under
+% their name, and make log-edit adds it to the log (LOGS.md).
 %   steering = Autonomous   humans gave only the initial instructions  -> "Human initiators"
 %   steering = Steered      humans also instructed the agent while it worked
 %                                                              -> "Human orchestrators"
-%   steering = Human-edited a human also changed files by hand
+%   steering = Human-edited humans also changed files themselves
 %                                                  -> "Human orchestrators and editors"
 % The people are named in one row under the title, not as authors. humans lists them with commas,
 % in the usual order (who led first, who supervised last). The operator is added as the last name,
@@ -161,8 +161,8 @@
   steering/Human-edited/.code={\def\roar@steering{Human-edited}%
     \def\roar@roleone{Human orchestrator and editor}%
     \def\roar@rolemany{Human orchestrators and editors}%
-    \def\roar@humancredit{instructed the agent and changed files by hand; not authors}%
-    \def\roar@steeringnote{humans also changed files by hand, each edit in its own Git commit}},
+    \def\roar@humancredit{instructed the agent and edited files; not authors}%
+    \def\roar@steeringnote{humans also edited files; Git shows who changed what}},
   steering/autonomous/.style={steering=Autonomous},
   steering/steered/.style={steering=Steered},
   steering/human-edited/.style={steering=Human-edited},

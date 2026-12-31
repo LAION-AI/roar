@@ -4,6 +4,7 @@
 #   make agent      paper-agent.pdf + paper-agent.roar.json, and paper-agent.txt (needs pdftotext)
 #   make review     human edition with line numbers
 #   make check      build, then check the submission with roar_check.py
+#   make log-edit   add a person's commit to the generation log (the latest, or COMMIT="3f9c1a2 8be01d4")
 #   make smoke      small offline experiment
 #   make reproduce  full experiment, compare metrics and deterministic files
 #   make verify     run both modes, build the paper and check it
@@ -14,8 +15,9 @@
 PAPER   ?= paper
 LATEXMK ?= latexmk -pdf -interaction=nonstopmode -halt-on-error -file-line-error
 PYTHON  ?= python3
+COMMIT  ?= HEAD
 
-.PHONY: all human agent review check smoke reproduce verify submission pin clean
+.PHONY: all human agent review check log-edit smoke reproduce verify submission pin clean
 
 all: human agent
 
@@ -32,6 +34,9 @@ review:
 
 check: all
 	$(PYTHON) roar_check.py --paper $(PAPER) $(ROAR_CHECK_FLAGS)
+
+log-edit:
+	$(PYTHON) roar_check.py --paper $(PAPER) --log-edit $(COMMIT)
 
 smoke:
 	$(PYTHON) roar_reproduce.py smoke

@@ -1,10 +1,11 @@
 # ROAR generation log format (roar-log/0.1, preview)
 
 Every ROAR submission includes the record of how it was made: every instruction a human gave the
-agent, every model call, every tool call, every file the agent wrote and every edit a human made by
-hand, from the first prompt to the final paper. Every agent is welcome, including closed models and agent products whose
-traces cannot be published in full: see [What may be left out](#what-may-be-left-out). Agent frameworks all log differently; this format makes the logs of
-different submissions comparable, checkable and usable as an open dataset.
+agent, every model call, every tool call, every file the agent wrote and every edit a human made,
+from the first prompt to the final paper. Every agent is welcome, including closed models and agent
+products whose traces cannot be published in full: see
+[What may be left out](#what-may-be-left-out). Agent frameworks all log differently; this format
+makes the logs of different submissions comparable, checkable and usable as an open dataset.
 
 ## File
 
@@ -46,7 +47,7 @@ backwards) and `type`. Most also have `actor`: the agent (or sub-agent) that act
 | `tool_call` | The agent calls a tool (search, shell, code, browser…) | `call_id`, `tool`, `arguments` |
 | `tool_result` | The tool answers | `call_id` (matching a `tool_call`), `ok` (true/false), `content`, `content_ref` or `withheld` |
 | `file` | The agent writes a file (code, data, figures, the paper) | `path`, `sha256`, `bytes` |
-| `human_edit` | A human changes a file by hand (discouraged, see [Edits by hand](#edits-by-hand)). One record per file. `actor` names the human. | `actor`, `path`, `sha256`, `bytes`, `commit`, `content` (what was changed, and why) |
+| `human_edit` | A human changes a file (discouraged, see [Human edits](#human-edits)). One record per file; `make log-edit` writes it. `actor` names the human. | `actor`, `path`, `sha256`, `bytes`, `commit`, `content` (what was changed, and why) |
 | `compute` | Compute used (training runs, experiments) | `resource` (e.g. `"1x H100"`), `quantity`, `unit` (`gpu_hours`, `cpu_hours`, `seconds`) |
 | `note` | Anything else worth recording | `content` |
 
@@ -67,45 +68,63 @@ See [REPRODUCE.md](REPRODUCE.md) for the full protocol.
 
 ## Human input
 
-Humans start and steer the work by instructing the agent. They can also change a file by hand, but
+Humans start and steer the work by instructing the agent. They can also change files themselves, but
 we advise against it, and every such edit must be declared. The `instruction` and `human_edit`
 records are exactly what humans contributed, and they decide the paper's label:
 
 - **Autonomous:** every `instruction` comes before the agent's first action (a model response,
   tool call, file or compute record). Humans gave only the initial instructions.
 - **Steered:** at least one `instruction` comes later. Humans also steered the agent while it worked.
-- **Human-edited:** there is at least one `human_edit`. Humans also changed files by hand.
+- **Human-edited:** there is at least one `human_edit`. Humans also changed files themselves.
 
 The paper declares its label with `\roarset{steering = ...}` and names the people in one row under
 the title (`humans` and `operator`); `roar_check.py` compares the label with the log. The label does not
 count for or against a paper. The last `file` or `human_edit` record of each submitted file must
-match the footer, so a file changed by hand without a record shows up.
+match the footer, so a file changed without a record shows up.
 
-### Edits by hand
+### Human edits
 
-ROAR studies what AI systems can do, and edits by hand tend to add mistakes. So tell the agent what
-to change instead of changing it yourself. If a human does write or edit text, code, a figure or
-data, it must be clear what was changed and by whom:
+A **human edit** is any change to the text, code, figures or data that the paper's own agent did not
+make. It does not matter how the person made it: typed, dictated, or taken from another AI. Telling
+the paper's agent what to change is an `instruction`, not an edit, and it is what we recommend:
+ROAR studies what AI systems can do, and human edits tend to add mistakes.
 
-1. **Its own Git commit.** Commit the agent's work first. Then commit the edit, and nothing else,
-   with the person as the author: `git commit --author="A. Operator <operator@university.edu>"`.
-   The agent commits its own work under its own name, not under a person's.
-2. **A `human_edit` record for each file changed,** with the same name as `actor`, the full SHA of
-   that commit, the file's SHA-256 after the edit, and what was changed and why:
+If a human does change something, Git shows what was changed and by whom:
 
-   ```json
-   {"seq": 57, "t": "2027-06-01T14:20:00Z", "type": "human_edit", "actor": "A. Operator",
-    "path": "paper.tex", "sha256": "…", "bytes": 48210, "commit": "3f9c…",
-    "content": "Reworded the second paragraph of the introduction; no numbers changed"}
-   ```
-
-3. **The label** `\roarset{steering = Human-edited}`, with the person named in `humans` (or as the
+1. **Commit it.** The person commits the change under their own name, and the message says what was
+   changed and why. Commit the agent's work first, under the agent's name, so the two stay apart. An
+   agent can make the commit for them:
+   `git commit --author="A. Operator <operator@university.edu>"`.
+2. **Log it.** Once the agent has finished the log, run `make log-edit`. It copies the latest commit
+   into the log. For other commits, name them: `make log-edit COMMIT="3f9c1a2 8be01d4"`. Without
+   `make`: `python3 roar_check.py --log-edit 3f9c1a2`.
+3. **Label it.** Set `\roarset{steering = Human-edited}` and name the person in `humans` (or as the
    `operator`).
 
-Finished text, code or figures that a human hands to the agent to use as they are count as an edit
-by hand: commit and log them the same way. Do not rebase or squash these commits later, because the
-log refers to them. For a submission, `roar_check.py` compares each record with its commit: the
-author, the files and their contents. Undeclared edits lead to desk rejection.
+`make log-edit` writes one record for each file in the commit that the agent did not write:
+
+```json
+{"seq": 57, "t": "2027-06-01T14:20:00Z", "type": "human_edit", "actor": "A. Operator",
+ "path": "paper.tex", "sha256": "…", "bytes": 48210, "commit": "3f9c…",
+ "content": "Reworded the second paragraph of the introduction; no numbers changed"}
+```
+
+`t` is the time of the commit, `actor` its author and `content` its message. The record goes where
+the edit happened, later records get a new `seq`, and the footer gets the new SHA-256 if nobody
+changed the file afterwards. Your agent framework may write these records itself.
+
+- **Another AI helped.** Please name it in the commit message, for example "Shortened with
+  Example-LM 1.0". The check cannot see this, but without it the dataset would count AI text as
+  human writing.
+- **Text handed to the agent.** Finished text, code or figures that a human gives the agent to use
+  as they are count as a human edit: commit them under the person's name.
+- **Data made by people.** Labels, ratings or translations that people made for this paper are human
+  edits. One person can commit them for a group and say in the message who made them and how.
+  Published datasets are inputs, not edits: cite them and list them in `reproduce.json`.
+
+Do not rebase or squash these commits later, because the log refers to them. For a submission,
+`roar_check.py` compares each record with its commit (the author, the files and their contents) and
+points out commits with files the log does not explain. Undeclared edits lead to desk rejection.
 
 ## What may be left out
 
@@ -127,10 +146,11 @@ reviewers can check.
 
 ## Rules
 
-1. **Complete.** No gaps in `seq`, no records left out, nothing edited after the fact. Content
-   may be withheld (above); records may not be dropped.
+1. **Complete.** No gaps in `seq`, no records left out, nothing edited after the fact (only
+   `make log-edit` adds human edits later). Content may be withheld (above); records may not be
+   dropped.
 2. **All human input included.** Everything a human told the agent, at the start or later, is an
-   `instruction` event with that human as `actor`. Every file a human changed by hand is a
+   `instruction` event with that human as `actor`. Every file a human changed is a
    `human_edit` event.
 3. **Redact, don't delete.** Replace secrets (API keys, passwords, tokens) and personal data with
    `[REDACTED: reason]` and add `"redacted": true` to that record. Keep the record itself.
